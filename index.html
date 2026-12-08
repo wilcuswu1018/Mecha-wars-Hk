@@ -1,0 +1,3352 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>機甲戰爭 (Mecha Wars) - iPad 觸控版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020617;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      color: #f8fafc;
+      position: fixed;
+      inset: 0;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 35% 50%, #0f172a 0%, #020617 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 頂部 HUD 狀態欄 */
+    #hud-top {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 16px;
+      padding: 8px 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      pointer-events: auto;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(2, 6, 23, 0.9);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.12s ease-out;
+    }
+
+    .sys-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      color: #f8fafc;
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+    }
+
+    .sys-btn:active {
+      transform: scale(0.92);
+      border-color: #38bdf8;
+    }
+
+    /* BOSS 血條 */
+    #boss-hud {
+      position: absolute;
+      top: calc(max(10px, env(safe-area-inset-top)) + 104px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(500px, 86vw);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      border-radius: 14px;
+      padding: 8px 14px;
+      z-index: 30;
+      pointer-events: none;
+      display: none;
+    }
+
+    #boss-hud.active {
+      display: block;
+    }
+
+    /* 橫幅通知 */
+    #banner-toast {
+      position: absolute;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #38bdf8;
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.5);
+      border-radius: 18px;
+      padding: 12px 24px;
+      text-align: center;
+      z-index: 35;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      max-width: 86vw;
+    }
+
+    #banner-toast.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #banner-toast.warning {
+      border-color: #f43f5e;
+      box-shadow: 0 0 32px rgba(244, 63, 94, 0.6);
+    }
+
+    /* 觸控控制層 */
+    #touch-controls {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    #joystick-zone {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 46vw;
+      height: 58vh;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystick-base {
+      position: absolute;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.14);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0.6;
+    }
+
+    #joystick-base.active {
+      opacity: 1;
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.24);
+    }
+
+    #joystick-stick {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #e0f2fe, #0284c7);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 16px rgba(2, 132, 199, 0.7);
+      transform: translate(-50%, -50%);
+    }
+
+    /* 右側武器垂直切換欄 */
+    #weapon-dock {
+      position: absolute;
+      right: max(12px, env(safe-area-inset-right));
+      top: 46%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      padding: 6px;
+      border-radius: 18px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      pointer-events: auto;
+    }
+
+    .wpn-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      background: rgba(30, 41, 59, 0.88);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .wpn-btn.selected {
+      background: rgba(14, 165, 233, 0.32);
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+    }
+
+    /* 右下角人體工學拇指弧形動作按鈕 */
+    #thumb-arc {
+      position: absolute;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 195px;
+      height: 185px;
+      pointer-events: none;
+    }
+
+    #btn-fire {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fb7185, #be123c);
+      border: 3px solid #fecdd3;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 28px rgba(244, 63, 94, 0.55);
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    #btn-fire:active, #btn-fire.pressed {
+      transform: scale(0.92);
+      filter: brightness(1.15);
+    }
+
+    #btn-dash {
+      position: absolute;
+      left: 14px;
+      bottom: 10px;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #0369a1);
+      border: 2px solid #bae6fd;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.45);
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    #btn-dash:active {
+      transform: scale(0.9);
+    }
+
+    #btn-special {
+      position: absolute;
+      right: 78px;
+      top: 12px;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(30, 41, 59, 0.85);
+      border: 2px solid rgba(148, 163, 184, 0.45);
+      color: #94a3b8;
+      font-weight: 900;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    #btn-special.ready {
+      background: radial-gradient(circle at 30% 30%, #facc15, #ea580c);
+      border-color: #fef08a;
+      color: #ffffff;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.8);
+      animation: pulseGlow 1.1s infinite alternate;
+    }
+
+    #btn-special.active-mode {
+      background: radial-gradient(circle at 30% 30%, #f43f5e, #881337);
+      border-color: #fda4af;
+      color: #ffffff;
+      box-shadow: 0 0 24px rgba(244, 63, 94, 0.85);
+    }
+
+    @keyframes pulseGlow {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+
+    /* 彈窗覆蓋層 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+      overflow-y: auto;
+    }
+
+    .modal-overlay.hidden {
+      display: none !important;
+    }
+
+    .mecha-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid rgba(148, 163, 184, 0.3);
+      border-radius: 16px;
+      padding: 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mecha-card.selected {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+    }
+
+    /* 過場動畫 (Cutscene) 寬銀幕黑邊與對話框 */
+    #cutscene-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    #cutscene-layer.active {
+      display: flex;
+    }
+
+    .letterbox-bar {
+      width: 100%;
+      height: 13vh;
+      background: #020617;
+      border-bottom: 1px solid rgba(248, 113, 113, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      pointer-events: auto;
+    }
+
+    .letterbox-bottom {
+      width: 100%;
+      min-height: 17vh;
+      background: rgba(2, 6, 23, 0.94);
+      border-top: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 12px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 頂部狀態欄 -->
+    <div id="hud-top">
+      <div class="hud-card flex flex-col gap-1.5 min-w-[215px] max-w-[48vw]">
+        <div class="flex justify-between items-center text-xs font-extrabold text-slate-100">
+          <span id="hud-mecha-name">RX-78 白色惡魔</span>
+          <span id="hud-lv" class="bg-sky-400 text-slate-950 px-2 py-0.5 rounded-full text-[11px] font-black">LV.1</span>
+        </div>
+        <!-- NT-1 灰色重裝甲條 -->
+        <div id="armor-bar-wrap" class="bar-track hidden" title="喬巴姆重裝甲">
+          <div id="armor-bar" class="bar-fill bg-gradient-to-r from-slate-400 to-slate-200" style="width: 100%;"></div>
+        </div>
+        <!-- 本體 HP -->
+        <div class="bar-track" title="機體裝甲值">
+          <div id="hp-bar" class="bar-fill bg-gradient-to-r from-rose-500 to-emerald-400" style="width: 100%;"></div>
+        </div>
+        <!-- 推進器能量 -->
+        <div class="bar-track h-1.5" title="推進能量">
+          <div id="boost-bar" class="bar-fill bg-gradient-to-r from-sky-500 to-cyan-300" style="width: 100%;"></div>
+        </div>
+        <div class="flex justify-between text-[10px] text-slate-300 font-semibold">
+          <span id="hud-hp-text">HP 100/100</span>
+          <span id="hud-special-progress">特殊技: 0/30 擊墜</span>
+        </div>
+        <div class="flex justify-between text-[10px] text-emerald-300 font-bold border-t border-slate-700/70 pt-1">
+          <span id="hud-ship-kills">🚢 戰艦: 擊破 0 / 漏網 0</span>
+          <span id="hud-hidden-hint" class="text-sky-300">全殲戰艦解鎖隱藏關</span>
+        </div>
+      </div>
+
+      <div class="hud-card text-center min-w-[125px]">
+        <div id="hud-stage" class="text-xs font-black text-sky-400 tracking-wider">STAGE 1 / 10</div>
+        <div id="hud-score" class="text-xl font-black text-white leading-tight">0</div>
+        <div id="hud-hiscore" class="text-[10px] text-slate-400 font-semibold">BEST: 0</div>
+      </div>
+
+      <div class="flex gap-2 pointer-events-auto">
+        <button type="button" class="sys-btn" id="btn-pause" title="暫停">⏸️</button>
+        <button type="button" class="sys-btn" id="btn-sound" title="音效">🔊</button>
+        <button type="button" class="sys-btn" id="btn-restart" title="重來">↻</button>
+      </div>
+    </div>
+
+    <!-- BOSS 血條 -->
+    <div id="boss-hud">
+      <div class="flex justify-between items-center text-xs font-black text-rose-300 mb-1">
+        <span id="boss-name">WARNING // BOSS</span>
+        <span id="boss-hp-text">100%</span>
+      </div>
+      <div class="bar-track">
+        <div id="boss-hp-bar" class="bar-fill bg-gradient-to-r from-red-800 via-red-500 to-orange-400" style="width: 100%;"></div>
+      </div>
+    </div>
+
+    <!-- 中央橫幅提示 -->
+    <div id="banner-toast">
+      <div id="banner-title" class="text-lg font-black text-white tracking-wider">STAGE 1</div>
+      <div id="banner-sub" class="text-xs font-semibold text-sky-200 mt-0.5">殲滅敵軍編隊</div>
+    </div>
+
+    <!-- 寬銀幕電影過場動畫層 (Cutscene) -->
+    <div id="cutscene-layer">
+      <div class="letterbox-bar">
+        <span id="cutscene-tag" class="text-xs font-black tracking-widest text-rose-400">WARNING // ENEMY ACE APPROACHING</span>
+        <button type="button" id="btn-skip-cutscene" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-slate-200 active:scale-95">略過 ⏭️</button>
+      </div>
+      <div class="letterbox-bottom">
+        <div id="cutscene-speaker" class="text-xs font-black text-amber-300 tracking-wider mb-1">紅色彗星・夏亞</div>
+        <div id="cutscene-text" class="text-sm sm:text-base font-bold text-white max-w-2xl leading-relaxed">「讓我見識一下聯邦新型機的性能吧！」</div>
+      </div>
+    </div>
+
+    <!-- 觸控操作介面 -->
+    <div id="touch-controls">
+      <div id="joystick-zone">
+        <div id="joystick-base" style="left: 110px; top: calc(100% - 115px);">
+          <div id="joystick-stick"></div>
+        </div>
+      </div>
+
+      <!-- 右側武器垂直切換欄 -->
+      <div id="weapon-dock">
+        <button type="button" class="wpn-btn selected" data-wpn="0">
+          <span class="text-base leading-none" id="wpn-icon-0">🔫</span>
+          <span class="text-[10px] font-extrabold mt-0.5" id="wpn-name-0">機槍</span>
+          <span class="text-[9px] font-bold text-sky-300" id="ammo-0">100/100</span>
+        </button>
+        <button type="button" class="wpn-btn" data-wpn="1">
+          <span class="text-base leading-none" id="wpn-icon-1">⚡</span>
+          <span class="text-[10px] font-extrabold mt-0.5" id="wpn-name-1">鐳射槍</span>
+          <span class="text-[9px] font-bold text-sky-300" id="ammo-1">24/24</span>
+        </button>
+        <button type="button" class="wpn-btn" data-wpn="2">
+          <span class="text-base leading-none" id="wpn-icon-2">🚀</span>
+          <span class="text-[10px] font-extrabold mt-0.5" id="wpn-name-2">火箭筒</span>
+          <span class="text-[9px] font-bold text-sky-300" id="ammo-2">8/8</span>
+        </button>
+        <button type="button" class="wpn-btn" data-wpn="3">
+          <span class="text-base leading-none" id="wpn-icon-3">⚔️</span>
+          <span class="text-[10px] font-extrabold mt-0.5" id="wpn-name-3">光劍</span>
+          <span class="text-[9px] font-bold text-sky-300" id="ammo-3">READY</span>
+        </button>
+      </div>
+
+      <!-- 右下角拇指弧形射擊／衝刺／特殊技能按鈕 -->
+      <div id="thumb-arc">
+        <button type="button" id="btn-special">
+          <span id="special-icon">✨</span>
+          <span id="special-label">特殊技</span>
+          <span id="special-sub" class="text-[9px] opacity-90">0/30</span>
+        </button>
+        <button type="button" id="btn-dash">
+          <span>衝刺</span>
+          <span class="text-[9px] opacity-80">DASH</span>
+        </button>
+        <button type="button" id="btn-fire">
+          <span>射擊</span>
+          <span class="text-[10px] opacity-90">FIRE</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 開始與機體選擇畫面 -->
+    <div id="start-modal" class="modal-overlay">
+      <div class="bg-slate-900/95 border border-sky-400/50 rounded-3xl p-5 sm:p-7 max-w-2xl w-full shadow-2xl text-center">
+        <div class="text-xs font-black tracking-[0.25em] text-sky-400 mb-1">MOBILE SUIT TACTICAL ACTION</div>
+        <h1 class="text-2xl sm:text-4xl font-black text-white mb-2">機甲戰爭 (Mecha Wars)</h1>
+        <p class="text-xs sm:text-sm text-slate-300 mb-4">
+          選擇出擊機體！<strong>全殲所有登場的敵軍戰艦（零漏網）</strong>通關第 10 關後將解鎖隱藏第 11 關！
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <!-- 機體 1：白色惡魔 -->
+          <div class="mecha-card selected" data-mecha="rx78">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-base font-black text-white">🤖 白色惡魔</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/30 text-sky-300 font-bold">平衡型</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed mb-1.5">
+              經典 RX-78 規格。配備機槍、鐳射槍、火箭筒、光劍與聯邦護盾。
+            </p>
+            <div class="text-[10px] font-bold text-amber-300">✨ 特殊技 (30擊墜)：召喚吉姆小隊</div>
+          </div>
+
+          <!-- 機體 2：七劍艾西亞 -->
+          <div class="mecha-card" data-mecha="exia">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-base font-black text-white">⚔️ 七劍艾西亞</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 font-bold">近戰特化</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed mb-1.5">
+              超高機動！GN 實體劍連斬、光束匕首與貫通雙雷射，無護盾但閃避極快。
+            </p>
+            <div class="text-[10px] font-bold text-rose-400">🔥 特殊技 (30擊墜)：Trans-Am 紅蓮暴走</div>
+          </div>
+
+          <!-- 機體 3：實驗 NT-1 -->
+          <div class="mecha-card" data-mecha="nt1">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-base font-black text-white">🛡️ 實驗 NT-1</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/40 text-slate-200 font-bold">重裝爆甲</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed mb-1.5">
+              出擊自帶 <strong>150 灰甲</strong>與<strong>裝甲重拳</strong>；灰甲擊破或過第5關觸發<strong>爆甲</strong>解放格林機砲與火箭！
+            </p>
+            <div class="text-[10px] font-bold text-emerald-300">🎯 特殊技 (30擊墜)：召喚狙擊吉姆 II（撤退後補滿灰甲）</div>
+          </div>
+        </div>
+
+        <div class="flex justify-center gap-6 bg-slate-950/70 rounded-xl py-2.5 px-4 mb-4 text-xs font-bold text-slate-300">
+          <div>最高紀錄：<span id="start-best-score" class="text-sky-400 font-black">0</span> 分</div>
+          <div>最高關卡：<span id="start-best-stage" class="text-sky-400 font-black">STAGE 1</span></div>
+        </div>
+
+        <button type="button" id="btn-launch" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-lg tracking-widest shadow-lg shadow-sky-500/30 active:scale-95 transition">
+          🚀 啟動機甲・出擊
+        </button>
+      </div>
+    </div>
+
+    <!-- 暫停視窗 -->
+    <div id="pause-modal" class="modal-overlay hidden">
+      <div class="bg-slate-900/95 border border-sky-400/50 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl">
+        <div class="text-xs font-black tracking-widest text-sky-400 mb-1">SYSTEM PAUSED</div>
+        <h2 class="text-2xl font-black text-white mb-4">作戰暫停中</h2>
+        <div class="flex flex-col gap-3">
+          <button type="button" id="btn-resume" class="w-full py-3 rounded-xl bg-sky-500 text-slate-950 font-black text-base active:scale-95">▶️ 繼續戰鬥</button>
+          <button type="button" id="btn-pause-restart" class="w-full py-3 rounded-xl bg-slate-800 border border-slate-600 text-white font-bold text-sm active:scale-95">🔄 重新選擇機體</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結算視窗 -->
+    <div id="gameover-modal" class="modal-overlay hidden">
+      <div class="bg-slate-900/95 border border-sky-400/50 rounded-3xl p-6 max-w-md w-full text-center shadow-2xl">
+        <div id="end-sub" class="text-xs font-black tracking-widest text-sky-400 mb-1">MISSION COMPLETE</div>
+        <h2 id="end-title" class="text-2xl sm:text-3xl font-black text-white mb-2">戰役通關！</h2>
+        <p id="end-desc" class="text-xs sm:text-sm text-slate-300 mb-4">聯邦王牌駕駛員成功守護了宇宙防線！</p>
+        <div class="bg-slate-950/75 rounded-2xl p-4 mb-5 flex flex-col gap-1.5 text-sm font-bold text-slate-200">
+          <div>本次得分：<span id="end-score" class="text-xl text-amber-300 font-black">0</span> 分</div>
+          <div>到達關卡：<span id="end-stage" class="text-sky-400">STAGE 1</span> ｜ 武裝：<span id="end-lv" class="text-sky-400">LV.1</span></div>
+          <div>敵軍戰艦：<span id="end-ships" class="text-emerald-400">擊破 0 / 漏網 0</span></div>
+        </div>
+        <button type="button" id="btn-redeploy" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-base tracking-wider active:scale-95">
+          🔄 返回機庫・再次出擊
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * 1. Web Audio API 科幻音效與背景音樂合成器
+     * ==========================================================================
+     */
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        this.bgmPlaying = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.enabled) {
+          this.init();
+          if (state.mode === 'PLAYING' || state.mode === 'CUTSCENE') this.startBgm();
+        } else {
+          this.stopBgm();
+        }
+        return this.enabled;
+      }
+      startBgm() {
+        if (!this.enabled) return;
+        this.init();
+        if (this.bgmPlaying) return;
+        this.bgmPlaying = true;
+        this.bgmStep = 0;
+        this.bgmTimer = setInterval(() => {
+          if (!this.enabled || !this.ctx || (state.mode !== 'PLAYING' && state.mode !== 'CUTSCENE')) return;
+          const isBoss = state.isBossStage;
+          const bassSeq = isBoss
+            ? [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83]
+            : [130.81, 130.81, 164.81, 146.83, 110, 110, 146.83, 164.81];
+          const leadSeq = isBoss
+            ? [440, 0, 523.25, 493.88, 440, 587.33, 523.25, 493.88]
+            : [523.25, 0, 659.25, 587.33, 523.25, 0, 392.0, 440.0];
+
+          const idx = this.bgmStep % bassSeq.length;
+          const bassFreq = bassSeq[idx];
+          const leadFreq = leadSeq[idx];
+          if (bassFreq > 0) this.tone(bassFreq, bassFreq * 0.96, 0.16, 'triangle', 0.06);
+          if (leadFreq > 0) this.tone(leadFreq, leadFreq, 0.14, 'sine', 0.04);
+          this.bgmStep++;
+        }, 210);
+      }
+      stopBgm() {
+        this.bgmPlaying = false;
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+      tone(freq1, freq2, dur, type = 'sawtooth', vol = 0.14) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq1, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      }
+      playVulcan() { this.tone(300 + Math.random() * 50, 70, 0.06, 'sawtooth', 0.1); }
+      playBeam() { this.tone(1380, 240, 0.18, 'sine', 0.16); }
+      playRocket() { this.tone(170, 85, 0.25, 'triangle', 0.2); }
+      playSaber() { this.tone(210, 520, 0.18, 'sawtooth', 0.15); }
+      playPunch() { this.tone(140, 42, 0.2, 'square', 0.24); }
+      playDash() { this.tone(240, 640, 0.14, 'sine', 0.13); }
+      playSelect() {
+        this.init();
+        this.tone(587.33, 880, 0.12, 'triangle', 0.18);
+      }
+      playSpecial() {
+        this.tone(440, 880, 0.25, 'triangle', 0.18);
+        setTimeout(() => this.tone(587, 1174, 0.3, 'sine', 0.18), 90);
+      }
+      playExplosion(big = false) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const dur = big ? 0.5 : 0.24;
+        const len = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(big ? 400 : 620, now);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(big ? 0.32 : 0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(flt);
+        flt.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+      }
+    }
+
+    const sfx = new SoundFX();
+    const SAVE_KEY = 'mecha_wars_ipad_save_v4';
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { bestScore: 0, bestStage: 1 };
+    }
+
+    function writeSave(score, stage) {
+      const cur = loadSave();
+      const next = {
+        bestScore: Math.max(cur.bestScore || 0, score),
+        bestStage: Math.max(cur.bestStage || 1, stage)
+      };
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(next)); } catch (e) {}
+      return next;
+    }
+
+    /**
+     * ==========================================================================
+     * 2. 畫布與狀態初始化
+     * ==========================================================================
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const vp = { width: window.innerWidth, height: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) };
+
+    function resizeCanvas() {
+      vp.width = window.innerWidth;
+      vp.height = window.innerHeight;
+      vp.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(vp.width * vp.dpr);
+      canvas.height = Math.floor(vp.height * vp.dpr);
+      ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const state = {
+      mode: 'MENU', // MENU, PLAYING, PAUSED, CUTSCENE, GAMEOVER
+      selectedMecha: 'rx78',
+      score: 0,
+      bestScore: loadSave().bestScore,
+      stage: 1,
+      weaponLevel: 1,
+      nextUpgradeScore: 100,
+      stageKills: 0,
+      stageQuota: 8,
+      cruiserKills: 0,
+      cruiserMissed: 0,
+      isBossStage: false,
+      bossSpawned: false,
+      spawnTimer: 0,
+      bannerTimer: 0,
+      screenShake: 0,
+      time: 0,
+      cutscene: null
+    };
+
+    const player = {
+      mechaType: 'rx78',
+      x: 150,
+      y: 300,
+      radius: 21,
+      hp: 100,
+      maxHp: 100,
+      shieldHp: 100,
+      maxShieldHp: 100,
+      chobhamArmor: 0,
+      maxChobhamArmor: 150,
+      nt1Purged: false,
+      punchActiveTime: 0,
+      boost: 100,
+      maxBoost: 100,
+      speed: 340,
+      dashTimer: 0,
+      invulnTimer: 0,
+      weapon: 0,
+      fireCooldown: 0,
+      saberActiveTime: 0,
+      specialKills: 0,
+      specialKillsRequired: 30,
+      specialActive: false,
+      specialTimer: 0,
+      specialCooldownTimer: 0,
+      overheated: false,
+      ammo: {
+        vulcan: 100,
+        maxVulcan: 100,
+        beam: 24,
+        maxBeam: 24,
+        bazooka: 8,
+        maxBazooka: 8,
+        reloadTimer0: 0,
+        reloadTimer1: 0,
+        reloadTimer2: 0
+      }
+    };
+
+    let stars = [];
+    let bullets = [];
+    let enemyBullets = [];
+    let enemies = [];
+    let allies = [];
+    let particles = [];
+    let pickups = [];
+    let floatingTexts = [];
+
+    const ui = {
+      mechaName: document.getElementById('hud-mecha-name'),
+      lv: document.getElementById('hud-lv'),
+      armorWrap: document.getElementById('armor-bar-wrap'),
+      armorBar: document.getElementById('armor-bar'),
+      hpBar: document.getElementById('hp-bar'),
+      boostBar: document.getElementById('boost-bar'),
+      hpText: document.getElementById('hud-hp-text'),
+      specialProgress: document.getElementById('hud-special-progress'),
+      shipKills: document.getElementById('hud-ship-kills'),
+      hiddenHint: document.getElementById('hud-hidden-hint'),
+      stage: document.getElementById('hud-stage'),
+      score: document.getElementById('hud-score'),
+      hiscore: document.getElementById('hud-hiscore'),
+      bossHud: document.getElementById('boss-hud'),
+      bossName: document.getElementById('boss-name'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      bossHpBar: document.getElementById('boss-hp-bar'),
+      banner: document.getElementById('banner-toast'),
+      bannerTitle: document.getElementById('banner-title'),
+      bannerSub: document.getElementById('banner-sub'),
+      btnSpecial: document.getElementById('btn-special'),
+      specialIcon: document.getElementById('special-icon'),
+      specialLabel: document.getElementById('special-label'),
+      specialSub: document.getElementById('special-sub'),
+      cutsceneLayer: document.getElementById('cutscene-layer'),
+      cutsceneTag: document.getElementById('cutscene-tag'),
+      cutsceneSpeaker: document.getElementById('cutscene-speaker'),
+      cutsceneText: document.getElementById('cutscene-text')
+    };
+
+    function initStars() {
+      stars = [];
+      for (let i = 0; i < 90; i++) {
+        const layer = i % 3;
+        stars.push({
+          x: Math.random() * vp.width,
+          y: Math.random() * vp.height,
+          size: layer === 2 ? 2.2 : (layer === 1 ? 1.5 : 1),
+          speed: layer === 2 ? 190 : (layer === 1 ? 95 : 40),
+          alpha: layer === 2 ? 0.9 : (layer === 1 ? 0.6 : 0.35),
+          color: i % 8 === 0 ? '#7dd3fc' : '#ffffff'
+        });
+      }
+    }
+
+    function showBanner(title, sub, warning = false, dur = 2.3) {
+      ui.bannerTitle.textContent = title;
+      ui.bannerSub.textContent = sub;
+      ui.banner.classList.toggle('warning', warning);
+      ui.banner.classList.add('show');
+      state.bannerTimer = dur;
+    }
+
+    function addFloatingText(x, y, text, color = '#fde047') {
+      floatingTexts.push({ x, y, vy: -40, life: 0.85, maxLife: 0.85, text, color });
+    }
+
+    function spawnParticles(x, y, color, count = 10, speed = 170) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (0.3 + Math.random() * 0.7) * speed;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0.3 + Math.random() * 0.25,
+          maxLife: 0.55,
+          size: 2.5 + Math.random() * 3.5,
+          color
+        });
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 3. 武器切換、NT-1 爆甲系統與特殊技能 (30 擊墜觸發)
+     * ==========================================================================
+     */
+    function updateWeaponDockLabels() {
+      const icon0 = document.getElementById('wpn-icon-0');
+      const name0 = document.getElementById('wpn-name-0');
+      const icon1 = document.getElementById('wpn-icon-1');
+      const name1 = document.getElementById('wpn-name-1');
+      const icon2 = document.getElementById('wpn-icon-2');
+      const name2 = document.getElementById('wpn-name-2');
+      const icon3 = document.getElementById('wpn-icon-3');
+      const name3 = document.getElementById('wpn-name-3');
+
+      if (player.mechaType === 'nt1') {
+        if (!player.nt1Purged) {
+          icon0.textContent = '👊';
+          name0.textContent = '裝甲重拳';
+          icon1.textContent = '🔒';
+          name1.textContent = '未爆甲';
+          icon2.textContent = '🔒';
+          name2.textContent = '未爆甲';
+          icon3.textContent = '⚔️';
+          name3.textContent = '光劍';
+        } else {
+          icon0.textContent = '🔫';
+          name0.textContent = '90mm機砲';
+          icon1.textContent = '⚡';
+          name1.textContent = '鐳射槍';
+          icon2.textContent = '🚀';
+          name2.textContent = '火箭筒';
+          icon3.textContent = '⚔️';
+          name3.textContent = '光劍';
+        }
+      } else if (player.mechaType === 'exia') {
+        icon0.textContent = '🗡️';
+        name0.textContent = '投擲匕首';
+        icon1.textContent = '🔫';
+        name1.textContent = 'GN劍(槍)';
+        icon2.textContent = '🔪';
+        name2.textContent = '光劍劈斬';
+        icon3.textContent = '⚔️';
+        name3.textContent = 'GN劍高輸出';
+      } else {
+        icon0.textContent = '🔫';
+        name0.textContent = '機槍';
+        icon1.textContent = '⚡';
+        name1.textContent = '鐳射槍';
+        icon2.textContent = '🚀';
+        name2.textContent = '火箭筒';
+        icon3.textContent = '⚔️';
+        name3.textContent = '光劍';
+      }
+    }
+
+    function selectWeapon(idx) {
+      if (player.mechaType === 'nt1' && !player.nt1Purged && (idx === 1 || idx === 2)) {
+        showBanner('武裝鎖定中', '喬巴姆灰甲裝備中！爆甲後即可使用鐳射槍與火箭筒', true, 1.8);
+        return;
+      }
+      player.weapon = idx;
+      player.fireCooldown = 0;
+      document.querySelectorAll('.wpn-btn').forEach((b, i) => b.classList.toggle('selected', i === idx));
+      sfx.playSelect();
+    }
+
+    // 實驗 NT-1 觸發爆甲 (Purge Armor)
+    function triggerNT1Purge(reason) {
+      if (player.mechaType !== 'nt1' || player.nt1Purged) return;
+      player.nt1Purged = true;
+      player.chobhamArmor = 0;
+      player.speed = 435;
+      player.invulnTimer = 1.6;
+      state.screenShake = 14;
+      sfx.playExplosion(true);
+
+      for (let i = 0; i < 18; i++) {
+        const ang = (Math.PI * 2 * i) / 18;
+        particles.push({
+          x: player.x,
+          y: player.y,
+          vx: Math.cos(ang) * (180 + Math.random() * 140),
+          vy: Math.sin(ang) * (180 + Math.random() * 140),
+          life: 0.75,
+          maxLife: 0.75,
+          size: 7,
+          color: '#94a3b8'
+        });
+      }
+
+      updateWeaponDockLabels();
+      showBanner('💥 喬巴姆重裝甲爆甲！', `${reason}！高機動素體與 90mm 格林機砲全數解放！`, false, 3.0);
+    }
+
+    // 30 擊墜特殊技能啟動
+    function activateSpecialSkill() {
+      if (state.mode !== 'PLAYING') return;
+      if (player.specialKills < player.specialKillsRequired || player.specialActive || player.overheated) return;
+
+      player.specialKills = 0;
+      player.specialActive = true;
+      player.specialTimer = 30.0;
+      sfx.playSpecial();
+
+      if (player.mechaType === 'exia') {
+        player.speed = 490;
+        player.ammo.vulcan = player.ammo.maxVulcan;
+        player.ammo.beam = player.ammo.maxBeam;
+        player.ammo.bazooka = player.ammo.maxBazooka;
+        showBanner('🔥 TRANS-AM SYSTEM 啟動！', '30 秒全能力紅蓮暴走！速度與斬擊威力大幅提升！', true, 2.8);
+      } else if (player.mechaType === 'rx78') {
+        allies.push(
+          { type: 'gm', x: player.x - 30, y: player.y - 75, hp: 999, fireTimer: 0.2, offsetY: -75 },
+          { type: 'gm', x: player.x - 30, y: player.y + 75, hp: 999, fireTimer: 0.4, offsetY: 75 }
+        );
+        showBanner('🛡️ 聯邦援軍抵達！', '兩架吉姆 RGM-79 支援機加入編隊作戰 30 秒！', false, 2.6);
+      } else if (player.mechaType === 'nt1') {
+        allies.push({
+          type: 'gm_sniper',
+          x: Math.max(75, player.x - 55),
+          y: Math.max(90, player.y - 85),
+          hp: 999,
+          fireTimer: 0.5,
+          offsetY: -85
+        });
+        showBanner('🎯 狙擊吉姆 II 支援出擊！', '精準光束狙擊 30 秒，撤退後將為 NT-1 補滿喬巴姆灰甲！', false, 2.8);
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 4. 寬銀幕電影過場動畫系統 (Boss Cutscenes + 專屬吐槽對話)
+     * ==========================================================================
+     */
+    function getBossDialogue(bossId) {
+      const m = player.mechaType;
+      const isPurged = player.nt1Purged;
+
+      if (bossId === 'tri_stars') {
+        if (m === 'rx78') {
+          return {
+            tag: 'STAGE 5 BOSS // 黑色三連星',
+            speaker: '黑色三連星・蓋亞',
+            lines: [
+              '「就是那台聯邦的白色惡魔嗎？奧爾特加、馬修，上吧！」',
+              '「讓聯邦見識一下我們三連星的噴射氣流攻擊！」'
+            ]
+          };
+        } else if (m === 'exia') {
+          return {
+            tag: 'STAGE 5 BOSS // 黑色三連星',
+            speaker: '黑色三連星・奧爾特加',
+            lines: [
+              '「喂喂！那台背著綠光太陽爐的機體是從哪個棚跑出來的？！」',
+              '「管他是不是高達，先吃我們三連星的火箭筒齊射再說！」'
+            ]
+          };
+        } else {
+          if (!isPurged) {
+            return {
+              tag: 'STAGE 5 BOSS // 黑色三連星',
+              speaker: '黑色三連星・馬修',
+              lines: [
+                '「哈哈哈哈！那台灰撲撲、圓滾滾的鐵棺材是什麼鬼東西？！」',
+                '「裝那麼厚一層灰甲，連光束步槍都拿不出來嗎？看我們把你轟成廢鐵！」'
+              ]
+            };
+          } else {
+            return {
+              tag: 'STAGE 5 BOSS // 黑色三連星',
+              speaker: '黑色三連星・蓋亞',
+              lines: [
+                '「什麼？！剛才那層厚重的灰色裝甲竟然爆開了？！」',
+                '「這反應速度與雙臂格林機砲……難道是奧古斯塔研究所的怪物機體？！」'
+              ]
+            };
+          }
+        }
+      }
+
+      if (bossId === 'red_boss') {
+        if (m === 'rx78') {
+          return {
+            tag: 'STAGE 10 FINAL BOSS // 紅色彗星',
+            speaker: '紅色彗星・夏亞',
+            lines: [
+              '「又見面了，聯邦的白色惡魔！沒有這台機體的性能，你什麼都不是！」',
+              '「見識一下三倍速的紅色機甲與熱能戰斧的真正威力吧！」'
+            ]
+          };
+        } else if (m === 'exia') {
+          return {
+            tag: 'STAGE 10 FINAL BOSS // 紅色彗星',
+            speaker: '紅色彗星・夏亞',
+            lines: [
+              '「哼，帶著七把實體劍與綠光粒子的異世界高達嗎？有趣！」',
+              '「即便速度再快，只要沒被打中就沒有意義！一決勝負吧！」'
+            ]
+          };
+        } else {
+          if (!isPurged) {
+            return {
+              tag: 'STAGE 10 FINAL BOSS // 紅色彗星',
+              speaker: '紅色彗星・夏亞',
+              lines: [
+                '「聯邦軍竟然派一台穿著灰色厚外套的胖子機甲來迎戰我？」',
+                '「這簡直是對紅色彗星的侮辱！讓我親自幫你脫掉這層殼吧！」'
+              ]
+            };
+          } else {
+            return {
+              tag: 'STAGE 10 FINAL BOSS // 紅色彗星',
+              speaker: '紅色彗星・夏亞',
+              lines: [
+                '「爆甲後的輕量化機體……這驚人的追蹤性能是為新人類準備的嗎？！」',
+                '「絕不能讓這台高達繼續留在戰場上，全力迎擊！」'
+              ]
+            };
+          }
+        }
+      }
+
+      // 隱藏第 11 關：自護號 (Zeong)
+      if (m === 'rx78') {
+        return {
+          tag: 'HIDDEN STAGE 11 // 完美決戰・自護號',
+          speaker: '紅色彗星・自護號駕駛艙',
+          lines: [
+            '「這台機體完成度只有 80%？腳只是裝飾品，上面的大人物是不會懂的！」',
+            '「全方位的有線控制米加粒子砲，接招吧，白色惡魔！」'
+          ]
+        };
+      } else if (m === 'exia') {
+        return {
+          tag: 'HIDDEN STAGE 11 // 完美決戰・自護號',
+          speaker: '紅色彗星・自護號駕駛艙',
+          lines: [
+            '「沒有雙腿的最終決戰機，對上沒有翅膀卻能自由飛翔的太陽爐高達嗎？」',
+            '「來吧！用你的 GN 巨劍斬斷這片宇宙的宿命！」'
+          ]
+        };
+      } else {
+        return {
+          tag: 'HIDDEN STAGE 11 // 完美決戰・自護號',
+          speaker: '紅色彗星・自護號駕駛艙',
+          lines: [
+            '「不管你穿著灰色裝甲還是爆甲狀態，在自護號的十指粒子砲面前都一樣！」',
+            '「這就是我們最後的宇宙決戰了，NT-1！」'
+          ]
+        };
+      }
+    }
+
+    function startBossCutscene(bossId) {
+      const data = getBossDialogue(bossId);
+      state.mode = 'CUTSCENE';
+      state.cutscene = {
+        bossId,
+        tag: data.tag,
+        speaker: data.speaker,
+        lines: data.lines,
+        lineIndex: 0,
+        timer: 0,
+        bossPreviewX: vp.width + 130,
+        bossTargetX: vp.width * 0.72
+      };
+
+      ui.cutsceneLayer.classList.add('active');
+      ui.cutsceneTag.textContent = data.tag;
+      ui.cutsceneSpeaker.textContent = data.speaker;
+      ui.cutsceneText.textContent = data.lines[0];
+      sfx.playSpecial();
+    }
+
+    function finishBossCutscene() {
+      if (!state.cutscene) return;
+      const bossId = state.cutscene.bossId;
+      state.cutscene = null;
+      ui.cutsceneLayer.classList.remove('active');
+      state.mode = 'PLAYING';
+
+      if (bossId === 'tri_stars') {
+        spawnBlackTriStars();
+      } else if (bossId === 'red_boss') {
+        spawnRedCommander();
+      } else if (bossId === 'zeong') {
+        spawnZeongBoss();
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 5. 關卡與敵軍生成 (含戰艦能量護盾與隱藏關條件)
+     * ==========================================================================
+     */
+    function setupStage(stageNum) {
+      state.stage = stageNum;
+      state.stageKills = 0;
+      state.bossSpawned = false;
+      state.spawnTimer = 0.6;
+      ui.bossHud.classList.remove('active');
+      writeSave(state.bestScore, state.stage);
+
+      // 每通過一關自動提升武器等級、全武裝傷害並補滿所有彈藥
+      if (stageNum > 1) {
+        state.weaponLevel++;
+        player.ammo.maxVulcan += 15;
+        player.ammo.vulcan = player.ammo.maxVulcan;
+        player.ammo.maxBeam += 4;
+        player.ammo.beam = player.ammo.maxBeam;
+        player.ammo.maxBazooka += 2;
+        player.ammo.bazooka = player.ammo.maxBazooka;
+        player.ammo.reloadTimer0 = 0;
+        player.ammo.reloadTimer1 = 0;
+        player.ammo.reloadTimer2 = 0;
+        player.hp = Math.min(player.maxHp, player.hp + 20);
+      }
+
+      if (stageNum === 5) {
+        state.isBossStage = true;
+        state.stageQuota = 3;
+        startBossCutscene('tri_stars');
+      } else if (stageNum === 10) {
+        state.isBossStage = true;
+        state.stageQuota = 1;
+        startBossCutscene('red_boss');
+      } else if (stageNum === 11) {
+        state.isBossStage = true;
+        state.stageQuota = 1;
+        startBossCutscene('zeong');
+      } else {
+        state.isBossStage = false;
+        state.stageQuota = 7 + stageNum * 2;
+        const lvHint = stageNum > 1 ? ` ｜ 全武裝火力升級至 LV.${state.weaponLevel}！` : '';
+        showBanner(`STAGE ${stageNum} / 10`, `殲滅綠色量產機與所有登場戰艦！${lvHint}`, false, 2.2);
+      }
+    }
+
+    function spawnNormalEnemy() {
+      const margin = 68;
+      const y = margin + Math.random() * (vp.height - margin * 2);
+      const x = vp.width + 45;
+      const isCruiser = state.stage >= 2 && Math.random() < 0.25;
+
+      if (isCruiser) {
+        const hp = 68 + state.stage * 14;
+        const shield = 55 + state.stage * 12;
+        enemies.push({
+          kind: 'cruiser',
+          name: '敵軍巡洋艦砲台',
+          x: x + 30,
+          y,
+          vx: -(60 + state.stage * 3.5),
+          vy: 0,
+          radius: 32,
+          hp,
+          maxHp: hp,
+          shield,
+          maxShield: shield,
+          scoreValue: 25,
+          fireTimer: 1.1,
+          phase: Math.random() * Math.PI * 2
+        });
+      } else {
+        const hp = 20 + Math.floor(state.stage * 4);
+        const subType = state.stage >= 2 && Math.random() < 0.34 ? 'bazooka_zaku' : 'mg_zaku';
+        enemies.push({
+          kind: 'grunt_green',
+          subType,
+          name: subType === 'bazooka_zaku' ? '火箭筒薩克' : '機槍薩克',
+          x,
+          y,
+          vx: -(125 + state.stage * 9 + Math.random() * 35),
+          vy: (Math.random() - 0.5) * 80,
+          radius: 20,
+          hp,
+          maxHp: hp,
+          shield: 0,
+          maxShield: 0,
+          scoreValue: subType === 'bazooka_zaku' ? 8 : 5,
+          fireTimer: subType === 'bazooka_zaku' ? (1.3 + Math.random() * 0.8) : (0.7 + Math.random() * 0.8),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function spawnBlackTriStars() {
+      state.bossSpawned = true;
+      const yOffsets = [0.24, 0.5, 0.76];
+      for (let i = 0; i < 3; i++) {
+        enemies.push({
+          kind: 'black_elite',
+          bossGroup: 'tri_stars',
+          name: `黑色三連星 ${i + 1}號機`,
+          x: vp.width + 70 + i * 40,
+          targetX: vp.width * (0.72 + (i % 2) * 0.07),
+          y: vp.height * yOffsets[i],
+          vx: -140,
+          vy: 0,
+          radius: 26,
+          hp: 260,
+          maxHp: 260,
+          shield: 0,
+          maxShield: 0,
+          scoreValue: 80,
+          fireTimer: 1.1 + i * 0.5,
+          phase: i * 2.1
+        });
+      }
+      ui.bossHud.classList.add('active');
+      ui.bossName.textContent = 'BOSS // 黑色三連星火箭筒精英部隊';
+    }
+
+    function spawnRedCommander() {
+      state.bossSpawned = true;
+      enemies.push({
+        kind: 'red_boss',
+        bossGroup: 'red_boss',
+        name: '紅色彗星指揮官機',
+        x: vp.width + 100,
+        targetX: vp.width * 0.75,
+        y: vp.height * 0.5,
+        vx: -120,
+        vy: 0,
+        radius: 38,
+        hp: 1250,
+        maxHp: 1250,
+        shield: 0,
+        maxShield: 0,
+        scoreValue: 500,
+        mgTimer: 0.75,
+        rocketTimer: 2.1,
+        axeTimer: 4.4,
+        axeCharging: false,
+        axeChargeTime: 0,
+        phase: 0
+      });
+      ui.bossHud.classList.add('active');
+      ui.bossName.textContent = 'FINAL BOSS // 紅色彗星全武裝戰斧機';
+    }
+
+    function spawnZeongBoss() {
+      state.bossSpawned = true;
+      enemies.push({
+        kind: 'zeong_boss',
+        bossGroup: 'zeong',
+        name: 'MSN-02 自護號',
+        x: vp.width + 110,
+        targetX: vp.width * 0.74,
+        y: vp.height * 0.5,
+        vx: -110,
+        vy: 0,
+        radius: 46,
+        hp: 1650,
+        maxHp: 1650,
+        shield: 220,
+        maxShield: 220,
+        scoreValue: 1000,
+        beamTimer: 0.95,
+        megaTimer: 2.8,
+        phase: 0
+      });
+      ui.bossHud.classList.add('active');
+      ui.bossName.textContent = 'HIDDEN FINAL BOSS // MSN-02 自護號';
+    }
+
+    /**
+     * ==========================================================================
+     * 6. 玩家攻擊、受傷與分數結算
+     * ==========================================================================
+     */
+    function firePlayerWeapon() {
+      if (player.fireCooldown > 0) return;
+      const lv = state.weaponLevel;
+      const transAmBoost = (player.mechaType === 'exia' && player.specialActive) ? 1.55 : 1.0;
+
+      if (player.weapon === 0) {
+        // NT-1 灰甲未爆甲時：裝甲重拳 (Armor Heavy Punch) - 無限近戰
+        if (player.mechaType === 'nt1' && !player.nt1Purged) {
+          player.fireCooldown = 0.36;
+          player.punchActiveTime = 0.24;
+          sfx.playPunch();
+          const px = player.x + 48;
+          const py = player.y;
+          spawnParticles(px, py, '#e2e8f0', 10, 150);
+          enemies.forEach(en => {
+            if (Math.hypot(en.x - px, en.y - py) <= 68 + en.radius) {
+              en.x = Math.min(vp.width - 40, en.x + 34);
+              damageEnemy(en, 65 + lv * 18);
+            }
+          });
+          return;
+        }
+
+        if (player.ammo.vulcan <= 0) {
+          if (player.ammo.reloadTimer0 <= 0) player.ammo.reloadTimer0 = 8.0;
+          if (player.ammo.beam > 0) selectWeapon(1);
+          else if (player.ammo.bazooka > 0) selectWeapon(2);
+          else selectWeapon(3);
+          return;
+        }
+
+        player.ammo.vulcan--;
+        if (player.ammo.vulcan === 0) player.ammo.reloadTimer0 = 8.0;
+
+        // 艾西亞武器 1：投擲實體 GN 匕首；其他機體：機槍連射
+        if (player.mechaType === 'exia') {
+          player.fireCooldown = Math.max(0.18, 0.23 - lv * 0.005);
+          sfx.playSaber();
+          const dmg = Math.round((14 + lv * 4.5) * transAmBoost);
+          const alive = enemies.filter(en => !en.dead && en.x > player.x);
+          const target = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : null;
+          const ang = target ? Math.atan2(target.y - player.y, target.x - (player.x + 26)) : 0;
+          const spd = 820;
+          bullets.push({
+            type: 'gn_dagger',
+            x: player.x + 26,
+            y: player.y - 4,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            rot: ang,
+            radius: 10,
+            damage: dmg,
+            pierce: 2,
+            hitSet: new Set(),
+            color: player.specialActive ? '#f43f5e' : '#38bdf8'
+          });
+        } else {
+          // 適中的連射節奏（約每秒 4 發），按住射擊鍵可穩定連射但不至於過快
+          player.fireCooldown = Math.max(0.18, (player.mechaType === 'nt1' ? 0.21 : 0.24) - lv * 0.005);
+          sfx.playVulcan();
+          const dmg = Math.round((8 + lv * 3.5) * transAmBoost);
+          bullets.push({
+            type: 'vulcan',
+            x: player.x + 24,
+            y: player.y - 5,
+            vx: 760,
+            vy: (Math.random() - 0.5) * 35,
+            radius: 4,
+            damage: dmg,
+            pierce: 1,
+            color: '#facc15'
+          });
+          if (lv >= 5 || (player.mechaType === 'nt1' && player.nt1Purged)) {
+            bullets.push({
+              type: 'vulcan',
+              x: player.x + 24,
+              y: player.y + 7,
+              vx: 760,
+              vy: (Math.random() - 0.5) * 35,
+              radius: 4,
+              damage: dmg,
+              pierce: 1,
+              color: player.mechaType === 'nt1' ? '#38bdf8' : '#fde047'
+            });
+          }
+        }
+      } else if (player.weapon === 1) {
+        if (player.ammo.beam <= 0) {
+          if (player.ammo.reloadTimer1 <= 0) player.ammo.reloadTimer1 = 10.0;
+          if (player.ammo.vulcan > 0) selectWeapon(0);
+          else selectWeapon(3);
+          return;
+        }
+        player.ammo.beam--;
+        if (player.ammo.beam === 0) player.ammo.reloadTimer1 = 10.0;
+
+        if (player.mechaType === 'exia') {
+          // 艾西亞武器 2：GN 劍（步槍模式）高能翠綠光束連射
+          player.fireCooldown = 0.2;
+          sfx.playBeam();
+          const beamColor = player.specialActive ? '#fb7185' : '#22c55e';
+          const beamDmg = Math.round((46 + lv * 14) * transAmBoost);
+          [-7, 7].forEach((offsetY, idx) => {
+            bullets.push({
+              type: 'beam',
+              x: player.x + 56,
+              y: player.y + offsetY,
+              vx: 1120,
+              vy: 0,
+              radius: 16,
+              length: 130,
+              damage: idx === 0 ? beamDmg : Math.round(beamDmg * 0.65),
+              pierce: 5,
+              hitSet: new Set(),
+              color: beamColor
+            });
+          });
+        } else {
+          player.fireCooldown = 0.24;
+          sfx.playBeam();
+          const beamColor = '#ff2a85';
+          const beamDmg = Math.round((68 + lv * 20) * transAmBoost);
+          const hitSet = new Set();
+
+          // 即時全路徑光束貫穿掃描（確保畫面路徑上所有敵軍立即受擊，絕不漏判）
+          const rayMaxX = Math.min(vp.width + 40, player.x + 560);
+          enemies.forEach(en => {
+            if (!en.dead && en.x >= player.x - 10 && en.x <= rayMaxX && Math.abs(en.y - player.y) <= en.radius + 32) {
+              hitSet.add(en);
+              damageEnemy(en, beamDmg, false);
+              spawnParticles(en.x, en.y, beamColor, 8, 170);
+            }
+          });
+
+          // 發射雙層發光高能光束特效彈體
+          bullets.push({
+            type: 'beam',
+            x: player.x + 65,
+            y: player.y,
+            vx: 1150,
+            vy: 0,
+            radius: 26,
+            length: 165,
+            damage: beamDmg,
+            pierce: 8,
+            hitSet,
+            color: beamColor
+          });
+        }
+      } else if (player.weapon === 2) {
+        if (player.mechaType === 'exia') {
+          // 艾西亞武器 3：GN 光束軍刀快速劈斬（無彈藥限制，敏捷連斬）
+          player.fireCooldown = 0.25;
+          player.saberActiveTime = 0.24;
+          player.saberStyle = 'beam_saber';
+          player.invulnTimer = Math.max(player.invulnTimer, 0.28);
+          sfx.playSaber();
+
+          const slashR = 135 + lv * 5;
+          const slashDmg = Math.round((85 + lv * 22) * transAmBoost);
+          const sx = player.x + 42;
+          const sy = player.y;
+
+          bullets.push({
+            type: 'saber_wave',
+            x: player.x + 34,
+            y: player.y,
+            vx: 840,
+            vy: 0,
+            radius: slashR * 0.62,
+            damage: Math.round(slashDmg * 0.65),
+            pierce: 6,
+            hitSet: new Set(),
+            life: 0.26,
+            color: player.specialActive ? '#fb7185' : '#4ade80'
+          });
+
+          for (let i = enemyBullets.length - 1; i >= 0; i--) {
+            const eb = enemyBullets[i];
+            if (Math.hypot(eb.x - sx, eb.y - sy) <= slashR + eb.radius) {
+              spawnParticles(eb.x, eb.y, '#4ade80', 5);
+              enemyBullets.splice(i, 1);
+            }
+          }
+          enemies.forEach(en => {
+            if (Math.hypot(en.x - sx, en.y - sy) <= slashR + en.radius) {
+              damageEnemy(en, slashDmg, true);
+              spawnParticles(en.x, en.y, '#4ade80', 8);
+            }
+          });
+          return;
+        }
+
+        if (player.ammo.bazooka <= 0) {
+          if (player.ammo.reloadTimer2 <= 0) player.ammo.reloadTimer2 = 10.0;
+          if (player.ammo.vulcan > 0) selectWeapon(0);
+          else selectWeapon(3);
+          return;
+        }
+        player.ammo.bazooka--;
+        if (player.ammo.bazooka === 0) player.ammo.reloadTimer2 = 10.0;
+        player.fireCooldown = 0.34;
+        sfx.playRocket();
+
+        // 出膛瞬間從畫面內的敵機中隨機鎖定一架目標
+        const aliveEnemies = enemies.filter(en => !en.dead && en.x > -20);
+        const target = aliveEnemies.length > 0
+          ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]
+          : null;
+        const launchAng = target ? Math.atan2(target.y - player.y, target.x - (player.x + 28)) : 0;
+        const speed = 720;
+        const rocketDmg = Math.round((30 + (lv - 1) * 12) * transAmBoost);
+
+        bullets.push({
+          type: 'bazooka',
+          x: player.x + 28,
+          y: player.y,
+          vx: Math.cos(launchAng) * speed,
+          vy: Math.sin(launchAng) * speed,
+          speed,
+          target,
+          radius: 26,
+          damage: rocketDmg,
+          blastRadius: 65,
+          color: '#f97316'
+        });
+      } else if (player.weapon === 3) {
+        // 武器 4：艾西亞為「GN 劍高輸出實體巨劍重斬」，其他機體為「光劍斬擊」
+        const isExiaHeavy = player.mechaType === 'exia';
+        player.fireCooldown = isExiaHeavy ? 0.44 : 0.34;
+        player.saberActiveTime = isExiaHeavy ? 0.38 : 0.32;
+        player.saberStyle = isExiaHeavy ? 'gn_heavy_sword' : 'standard';
+        player.invulnTimer = Math.max(player.invulnTimer, isExiaHeavy ? 0.45 : 0.38);
+        sfx.playSaber();
+        if (isExiaHeavy) state.screenShake = Math.max(state.screenShake, 7);
+
+        const slashR = (isExiaHeavy ? 195 : 155) + lv * 7;
+        const slashDmg = Math.round(((isExiaHeavy ? 195 : 120) + lv * (isExiaHeavy ? 42 : 30)) * transAmBoost);
+        const sx = player.x + 52;
+        const sy = player.y;
+
+        // 向前推出實體發光劍氣波
+        bullets.push({
+          type: 'saber_wave',
+          x: player.x + 40,
+          y: player.y,
+          vx: isExiaHeavy ? 820 : 760,
+          vy: 0,
+          radius: slashR * 0.78,
+          damage: Math.round(slashDmg * 0.8),
+          pierce: 10,
+          hitSet: new Set(),
+          life: isExiaHeavy ? 0.38 : 0.34,
+          color: isExiaHeavy ? (player.specialActive ? '#f43f5e' : '#38bdf8') : '#38bdf8'
+        });
+
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          const eb = enemyBullets[i];
+          if (Math.hypot(eb.x - sx, eb.y - sy) <= slashR + eb.radius) {
+            spawnParticles(eb.x, eb.y, '#38bdf8', 5);
+            enemyBullets.splice(i, 1);
+          }
+        }
+        enemies.forEach(en => {
+          if (Math.hypot(en.x - sx, en.y - sy) <= slashR + en.radius) {
+            damageEnemy(en, slashDmg, true);
+            spawnParticles(en.x, en.y, isExiaHeavy ? '#facc15' : '#22d3ee', isExiaHeavy ? 14 : 10);
+          }
+        });
+      }
+    }
+
+    function damageEnemy(en, dmg, bypassShield = false) {
+      if (!en || en.dead) return;
+      const safeDmg = Number.isFinite(dmg) && dmg > 0 ? Math.round(dmg) : 10;
+      en.hitFlash = 0.1;
+
+      if (!bypassShield && typeof en.shield === 'number' && en.shield > 0) {
+        const absorbed = Math.min(en.shield, safeDmg);
+        en.shield -= absorbed;
+        const rem = safeDmg - absorbed;
+        addFloatingText(en.x, en.y - 26, `-${absorbed} 🛡️`, '#38bdf8');
+        if (rem > 0) {
+          en.hp -= rem;
+          addFloatingText(en.x + 12, en.y - 40, `-${rem}`, '#fde047');
+        }
+      } else {
+        en.hp -= safeDmg;
+        addFloatingText(en.x, en.y - 26, `-${safeDmg}`, '#fde047');
+      }
+
+      if (en.hp <= 0 && !en.dead) {
+        en.dead = true;
+        const isBig = en.kind !== 'grunt_green';
+        sfx.playExplosion(isBig);
+        spawnParticles(en.x, en.y, isBig ? '#f97316' : '#4ade80', isBig ? 24 : 12, isBig ? 240 : 150);
+        state.screenShake = Math.max(state.screenShake, isBig ? 10 : 4);
+
+        state.score += en.scoreValue;
+        state.stageKills++;
+        addFloatingText(en.x, en.y, `+${en.scoreValue}`, '#fde047');
+
+        if (en.kind === 'cruiser') {
+          state.cruiserKills++;
+        }
+
+        // 累積特殊技能擊墜數 (上限 30)
+        if (!player.specialActive && !player.overheated && player.specialKills < player.specialKillsRequired) {
+          player.specialKills++;
+        }
+
+        while (state.score >= state.nextUpgradeScore) {
+          state.nextUpgradeScore += 100;
+          state.weaponLevel++;
+          player.ammo.maxVulcan += 15;
+          player.ammo.vulcan = player.ammo.maxVulcan;
+          player.ammo.maxBeam += 6;
+          player.ammo.beam = player.ammo.maxBeam;
+          player.ammo.maxBazooka += 3;
+          player.ammo.bazooka = player.ammo.maxBazooka;
+          player.hp = Math.min(player.maxHp, player.hp + 20);
+          showBanner(`武裝升級 // LV.${state.weaponLevel}`, '全武裝傷害提升並補滿彈藥！', false, 2.0);
+        }
+
+        if (state.score > state.bestScore) {
+          state.bestScore = state.score;
+          writeSave(state.bestScore, state.stage);
+        }
+
+        if (en.kind === 'cruiser' || en.kind === 'black_elite' || Math.random() < 0.14) {
+          pickups.push({
+            type: Math.random() < 0.5 ? 'hp' : 'ammo',
+            x: en.x,
+            y: en.y,
+            vx: -95,
+            radius: 16
+          });
+        }
+      }
+    }
+
+    function damagePlayer(dmg) {
+      if (player.invulnTimer > 0 || state.mode !== 'PLAYING') return;
+      if (player.mechaType === 'exia' && player.specialActive && Math.random() < 0.45) {
+        addFloatingText(player.x, player.y - 24, 'TRANS-AM EVADE!', '#f43f5e');
+        return;
+      }
+
+      player.invulnTimer = 0.65;
+      state.screenShake = Math.max(state.screenShake, 8);
+      sfx.playExplosion(false);
+
+      // 1. 實驗 NT-1 優先消耗喬巴姆灰色重裝甲
+      if (player.mechaType === 'nt1' && !player.nt1Purged && player.chobhamArmor > 0) {
+        player.chobhamArmor = Math.max(0, player.chobhamArmor - dmg);
+        spawnParticles(player.x + 12, player.y, '#cbd5e1', 10, 140);
+        addFloatingText(player.x, player.y - 24, `灰甲 -${dmg}`, '#cbd5e1');
+        if (player.chobhamArmor <= 0) {
+          triggerNT1Purge('重裝甲耐久耗盡');
+        }
+        return;
+      }
+
+      // 2. 白色惡魔護盾減傷
+      let actualDmg = dmg;
+      if (player.mechaType === 'rx78' && player.shieldHp > 0) {
+        const block = Math.min(player.shieldHp, Math.ceil(dmg * 0.65));
+        player.shieldHp -= block;
+        actualDmg -= block;
+        spawnParticles(player.x + 15, player.y, '#38bdf8', 8, 120);
+      }
+
+      player.hp = Math.max(0, player.hp - actualDmg);
+      spawnParticles(player.x, player.y, '#f43f5e', 10, 150);
+
+      if (player.hp <= 0) {
+        endGame(false);
+      }
+    }
+
+    function explodeBazooka(b) {
+      sfx.playExplosion(true);
+      state.screenShake = Math.max(state.screenShake, 8);
+      spawnParticles(b.x, b.y, '#f97316', 22, 230);
+      spawnParticles(b.x, b.y, '#fde047', 12, 160);
+      particles.push({
+        type: 'shockwave',
+        x: b.x,
+        y: b.y,
+        life: 0.3,
+        maxLife: 0.3,
+        maxRadius: b.blastRadius || 65,
+        color: '#fb923c'
+      });
+
+      if (b.target && !b.target.dead && Math.hypot(b.target.x - b.x, b.target.y - b.y) <= (b.blastRadius || 65) + b.target.radius) {
+        damageEnemy(b.target, b.damage, true);
+      } else {
+        const hitTarget = enemies.find(en => !en.dead && Math.hypot(en.x - b.x, en.y - b.y) <= (b.blastRadius || 65) + en.radius);
+        if (hitTarget) {
+          damageEnemy(hitTarget, b.damage, true);
+        }
+      }
+    }
+
+    function startNewGame() {
+      state.mode = 'PLAYING';
+      state.score = 0;
+      state.weaponLevel = 1;
+      state.nextUpgradeScore = 100;
+      state.cruiserKills = 0;
+      state.cruiserMissed = 0;
+
+      player.mechaType = state.selectedMecha;
+      player.x = Math.min(160, vp.width * 0.2);
+      player.y = vp.height * 0.5;
+      player.boost = 100;
+      player.dashTimer = 0;
+      player.invulnTimer = 0;
+      player.weapon = 0;
+      player.fireCooldown = 0;
+      player.saberActiveTime = 0;
+      player.punchActiveTime = 0;
+      player.specialKills = 0;
+      player.specialActive = false;
+      player.specialTimer = 0;
+      player.specialCooldownTimer = 0;
+      player.overheated = false;
+      player.ammo.maxVulcan = 100;
+      player.ammo.vulcan = 100;
+      player.ammo.maxBeam = 24;
+      player.ammo.beam = 24;
+      player.ammo.maxBazooka = 8;
+      player.ammo.bazooka = 8;
+      player.ammo.reloadTimer0 = 0;
+      player.ammo.reloadTimer1 = 0;
+      player.ammo.reloadTimer2 = 0;
+
+      if (player.mechaType === 'rx78') {
+        ui.mechaName.textContent = 'RX-78 白色惡魔';
+        player.maxHp = 110;
+        player.hp = 110;
+        player.shieldHp = 100;
+        player.maxShieldHp = 100;
+        player.chobhamArmor = 0;
+        player.nt1Purged = false;
+        player.speed = 345;
+        ui.armorWrap.classList.add('hidden');
+      } else if (player.mechaType === 'exia') {
+        ui.mechaName.textContent = 'GN-001 七劍艾西亞';
+        player.maxHp = 105;
+        player.hp = 105;
+        player.shieldHp = 0;
+        player.maxShieldHp = 0;
+        player.chobhamArmor = 0;
+        player.nt1Purged = false;
+        player.speed = 430;
+        ui.armorWrap.classList.add('hidden');
+      } else {
+        ui.mechaName.textContent = 'RX-78NT-1 實驗型';
+        player.maxHp = 105;
+        player.hp = 105;
+        player.shieldHp = 0;
+        player.maxShieldHp = 0;
+        player.chobhamArmor = 150;
+        player.maxChobhamArmor = 150;
+        player.nt1Purged = false;
+        player.speed = 285;
+        ui.armorWrap.classList.remove('hidden');
+      }
+
+      bullets = [];
+      enemyBullets = [];
+      enemies = [];
+      allies = [];
+      particles = [];
+      pickups = [];
+      floatingTexts = [];
+
+      updateWeaponDockLabels();
+      selectWeapon(0);
+      document.getElementById('start-modal').classList.add('hidden');
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('gameover-modal').classList.add('hidden');
+      ui.cutsceneLayer.classList.remove('active');
+
+      sfx.startBgm();
+      setupStage(1);
+    }
+
+    function endGame(victory) {
+      state.mode = 'GAMEOVER';
+      sfx.stopBgm();
+      writeSave(state.bestScore, state.stage);
+      ui.bossHud.classList.remove('active');
+
+      document.getElementById('end-sub').textContent = victory ? 'LEGENDARY ACE PILOT' : 'MOBILE SUIT DESTROYED';
+      document.getElementById('end-title').textContent = victory
+        ? (state.stage === 11 ? '🏆 隱藏最終戰役完全制霸！' : '🎉 十道宇宙防線通關！')
+        : '💥 機體大破 // 作戰失敗';
+      document.getElementById('end-desc').textContent = victory
+        ? (state.stage === 11 ? '你擊破了隱藏強敵「自護號」，成為宇宙世紀的傳說王牌！' : '你成功擊敗紅色彗星指揮官，守護了宇宙防線！')
+        : '敵軍火力過於猛烈，請返回機庫整裝後再度出擊！';
+      document.getElementById('end-score').textContent = state.score;
+      document.getElementById('end-stage').textContent = `STAGE ${state.stage}`;
+      document.getElementById('end-lv').textContent = `LV.${state.weaponLevel}`;
+      document.getElementById('end-ships').textContent = `擊破 ${state.cruiserKills} / 漏網 ${state.cruiserMissed}`;
+      document.getElementById('gameover-modal').classList.remove('hidden');
+    }
+
+    /**
+     * ==========================================================================
+     * 7. 輸入控制 (多點觸控搖桿 + 右側按鈕 + 鍵盤)
+     * ==========================================================================
+     */
+    const input = { joyActive: false, joyId: null, ox: 110, oy: vp.height - 115, mx: 0, my: 0, firing: false, keys: {} };
+    const joyZone = document.getElementById('joystick-zone');
+    const joyBase = document.getElementById('joystick-base');
+    const joyStick = document.getElementById('joystick-stick');
+
+    joyZone.addEventListener('touchstart', e => {
+      e.preventDefault();
+      sfx.init();
+      if (input.joyActive) return;
+      const t = e.changedTouches[0];
+      input.joyActive = true;
+      input.joyId = t.identifier;
+      input.ox = t.clientX;
+      input.oy = t.clientY;
+      joyBase.style.left = `${t.clientX}px`;
+      joyBase.style.top = `${t.clientY}px`;
+      joyBase.classList.add('active');
+      joyStick.style.transform = 'translate(-50%, -50%)';
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (!input.joyActive) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === input.joyId) {
+          const dx = t.clientX - input.ox;
+          const dy = t.clientY - input.oy;
+          const d = Math.hypot(dx, dy);
+          const clamp = Math.min(d, 46);
+          const ang = Math.atan2(dy, dx);
+          input.mx = d < 6 ? 0 : (Math.cos(ang) * clamp) / 46;
+          input.my = d < 6 ? 0 : (Math.sin(ang) * clamp) / 46;
+          joyStick.style.transform = `translate(calc(-50% + ${Math.cos(ang) * clamp}px), calc(-50% + ${Math.sin(ang) * clamp}px))`;
+        }
+      }
+    }, { passive: false });
+
+    function endJoy(e) {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === input.joyId) {
+          input.joyActive = false;
+          input.joyId = null;
+          input.mx = 0;
+          input.my = 0;
+          joyBase.classList.remove('active');
+          joyStick.style.transform = 'translate(-50%, -50%)';
+        }
+      }
+    }
+    joyZone.addEventListener('touchend', endJoy);
+    joyZone.addEventListener('touchcancel', endJoy);
+
+    // 滑鼠拖曳搖桿支援
+    let mouseDown = false;
+    joyZone.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
+      sfx.init();
+      mouseDown = true;
+      input.joyActive = true;
+      input.ox = e.clientX;
+      input.oy = e.clientY;
+      joyBase.style.left = `${e.clientX}px`;
+      joyBase.style.top = `${e.clientY}px`;
+      joyBase.classList.add('active');
+    });
+    window.addEventListener('pointermove', e => {
+      if (!mouseDown || e.pointerType === 'touch') return;
+      const dx = e.clientX - input.ox;
+      const dy = e.clientY - input.oy;
+      const d = Math.hypot(dx, dy);
+      const clamp = Math.min(d, 46);
+      const ang = Math.atan2(dy, dx);
+      input.mx = d < 5 ? 0 : (Math.cos(ang) * clamp) / 46;
+      input.my = d < 5 ? 0 : (Math.sin(ang) * clamp) / 46;
+      joyStick.style.transform = `translate(calc(-50% + ${Math.cos(ang) * clamp}px), calc(-50% + ${Math.sin(ang) * clamp}px))`;
+    });
+    window.addEventListener('pointerup', e => {
+      if (!mouseDown || e.pointerType === 'touch') return;
+      mouseDown = false;
+      input.joyActive = false;
+      input.mx = 0;
+      input.my = 0;
+      joyBase.classList.remove('active');
+      joyStick.style.transform = 'translate(-50%, -50%)';
+    });
+
+    const btnFire = document.getElementById('btn-fire');
+    btnFire.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      sfx.init();
+      input.firing = true;
+      btnFire.classList.add('pressed');
+      if (state.mode === 'PLAYING') firePlayerWeapon();
+    });
+    const releaseFire = () => {
+      input.firing = false;
+      btnFire.classList.remove('pressed');
+    };
+    btnFire.addEventListener('pointerup', releaseFire);
+    btnFire.addEventListener('pointercancel', releaseFire);
+    window.addEventListener('pointerup', releaseFire);
+
+    document.getElementById('btn-dash').addEventListener('pointerdown', e => {
+      e.preventDefault();
+      sfx.init();
+      if (state.mode === 'PLAYING' && player.boost >= 26 && player.dashTimer <= 0) {
+        player.boost -= 26;
+        player.dashTimer = 0.24;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.34);
+        sfx.playDash();
+        spawnParticles(player.x - 16, player.y, '#38bdf8', 12, 190);
+      }
+    });
+
+    ui.btnSpecial.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      sfx.init();
+      activateSpecialSkill();
+    });
+
+    document.querySelectorAll('.wpn-btn').forEach(btn => {
+      const handleSelectWeapon = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sfx.init();
+        const idx = parseInt(btn.getAttribute('data-wpn'), 10);
+        selectWeapon(idx);
+        if (state.mode === 'PLAYING' && player.weapon === idx) {
+          firePlayerWeapon();
+        }
+      };
+      btn.addEventListener('pointerdown', handleSelectWeapon);
+      btn.addEventListener('click', handleSelectWeapon);
+    });
+
+    // 機體卡片選擇
+    document.querySelectorAll('.mecha-card').forEach(card => {
+      card.addEventListener('click', () => {
+        sfx.playSelect();
+        document.querySelectorAll('.mecha-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        state.selectedMecha = card.getAttribute('data-mecha');
+      });
+    });
+
+    document.getElementById('btn-launch').addEventListener('click', () => { sfx.playSelect(); startNewGame(); });
+    document.getElementById('btn-redeploy').addEventListener('click', () => { sfx.playSelect(); startNewGame(); });
+
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      sfx.playSelect();
+      if (state.mode === 'PLAYING') {
+        state.mode = 'PAUSED';
+        document.getElementById('pause-modal').classList.remove('hidden');
+      } else if (state.mode === 'PAUSED') {
+        state.mode = 'PLAYING';
+        document.getElementById('pause-modal').classList.add('hidden');
+      }
+    });
+
+    document.getElementById('btn-resume').addEventListener('click', () => {
+      sfx.playSelect();
+      state.mode = 'PLAYING';
+      document.getElementById('pause-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-pause-restart').addEventListener('click', () => {
+      sfx.playSelect();
+      state.mode = 'MENU';
+      sfx.stopBgm();
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('start-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', e => {
+      const on = sfx.toggle();
+      if (on) sfx.playSelect();
+      e.currentTarget.textContent = on ? '🔊' : '🔇';
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      sfx.playSelect();
+      state.mode = 'MENU';
+      sfx.stopBgm();
+      document.getElementById('start-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-skip-cutscene').addEventListener('click', () => {
+      finishBossCutscene();
+    });
+
+    window.addEventListener('keydown', e => {
+      input.keys[e.code] = true;
+      if (e.code === 'Space' || e.code === 'KeyJ') input.firing = true;
+      if (e.code === 'KeyE') activateSpecialSkill();
+      if (e.code === 'Digit1') selectWeapon(0);
+      if (e.code === 'Digit2') selectWeapon(1);
+      if (e.code === 'Digit3') selectWeapon(2);
+      if (e.code === 'Digit4') selectWeapon(3);
+    });
+    window.addEventListener('keyup', e => {
+      input.keys[e.code] = false;
+      if (e.code === 'Space' || e.code === 'KeyJ') input.firing = false;
+    });
+
+    /**
+     * ==========================================================================
+     * 8. 主更新與渲染循環
+     * ==========================================================================
+     */
+    function updateHUD() {
+      ui.lv.textContent = `LV.${state.weaponLevel}`;
+      ui.stage.textContent = state.stage === 11 ? 'HIDDEN STAGE 11' : `STAGE ${state.stage} / 10`;
+      ui.score.textContent = state.score;
+      ui.hiscore.textContent = `BEST: ${state.bestScore}`;
+
+      const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+      ui.hpBar.style.width = `${hpPct}%`;
+      ui.boostBar.style.width = `${Math.max(0, (player.boost / player.maxBoost) * 100)}%`;
+
+      if (player.mechaType === 'nt1') {
+        ui.armorBar.style.width = `${Math.max(0, (player.chobhamArmor / player.maxChobhamArmor) * 100)}%`;
+        ui.hpText.textContent = player.nt1Purged
+          ? `爆甲素體 HP ${player.hp}/${player.maxHp}`
+          : `灰甲 ${player.chobhamArmor}/${player.maxChobhamArmor} | HP ${player.hp}`;
+      } else if (player.mechaType === 'rx78') {
+        ui.hpText.textContent = `HP ${player.hp}/${player.maxHp} | 盾 ${player.shieldHp}`;
+      } else {
+        ui.hpText.textContent = `HP ${player.hp}/${player.maxHp} (高機動)`;
+      }
+
+      // 戰艦全殲與隱藏第 11 關進度顯示
+      ui.shipKills.textContent = `🚢 戰艦: 擊破 ${state.cruiserKills} / 漏網 ${state.cruiserMissed}`;
+      if (state.cruiserMissed > 0) {
+        ui.hiddenHint.textContent = '❌ 已有戰艦逃脫';
+        ui.hiddenHint.className = 'text-rose-400';
+      } else if (state.cruiserKills > 0) {
+        ui.hiddenHint.textContent = '✨ 零漏網！隱藏關條件達成中';
+        ui.hiddenHint.className = 'text-amber-300';
+      } else {
+        ui.hiddenHint.textContent = '全殲戰艦解鎖隱藏關';
+        ui.hiddenHint.className = 'text-sky-300';
+      }
+
+      // 特殊技按鈕與進度狀態
+      if (player.specialActive) {
+        ui.btnSpecial.className = 'active-mode';
+        ui.specialIcon.textContent = '🔥';
+        ui.specialLabel.textContent = '發動中';
+        ui.specialSub.textContent = `${Math.ceil(player.specialTimer)}s`;
+        ui.specialProgress.textContent = `特殊技發動中: ${Math.ceil(player.specialTimer)}秒`;
+      } else if (player.overheated) {
+        ui.btnSpecial.className = '';
+        ui.specialIcon.textContent = '❄️';
+        ui.specialLabel.textContent = '過熱';
+        ui.specialSub.textContent = `${Math.ceil(player.specialCooldownTimer)}s`;
+        ui.specialProgress.textContent = `太陽爐冷卻: ${Math.ceil(player.specialCooldownTimer)}秒`;
+      } else if (player.specialKills >= player.specialKillsRequired) {
+        ui.btnSpecial.className = 'ready';
+        ui.specialIcon.textContent = '⚡';
+        ui.specialLabel.textContent = '發動！';
+        ui.specialSub.textContent = 'READY';
+        ui.specialProgress.textContent = '特殊技已就緒！';
+      } else {
+        ui.btnSpecial.className = '';
+        ui.specialIcon.textContent = '✨';
+        ui.specialLabel.textContent = '特殊技';
+        ui.specialSub.textContent = `${player.specialKills}/${player.specialKillsRequired}`;
+        ui.specialProgress.textContent = `特殊技: ${player.specialKills}/${player.specialKillsRequired} 擊墜`;
+      }
+
+      // 武器彈藥與裝填倒數顯示
+      if (player.mechaType === 'nt1' && !player.nt1Purged) {
+        document.getElementById('ammo-0').textContent = '∞';
+      } else {
+        document.getElementById('ammo-0').textContent = player.ammo.reloadTimer0 > 0
+          ? `${player.ammo.reloadTimer0.toFixed(1)}s`
+          : `${player.ammo.vulcan}/${player.ammo.maxVulcan}`;
+      }
+
+      document.getElementById('ammo-1').textContent = player.ammo.reloadTimer1 > 0
+        ? `${player.ammo.reloadTimer1.toFixed(1)}s`
+        : `${player.ammo.beam}/${player.ammo.maxBeam}`;
+
+      if (player.mechaType === 'exia') {
+        document.getElementById('ammo-2').textContent = 'READY';
+      } else {
+        document.getElementById('ammo-2').textContent = player.ammo.reloadTimer2 > 0
+          ? `${player.ammo.reloadTimer2.toFixed(1)}s`
+          : `${player.ammo.bazooka}/${player.ammo.maxBazooka}`;
+      }
+
+      // BOSS 血條
+      if (state.isBossStage && state.bossSpawned) {
+        const bosses = enemies.filter(e => e.bossGroup && !e.dead);
+        if (bosses.length > 0) {
+          const cur = bosses.reduce((s, b) => s + Math.max(0, b.hp + (b.shield || 0)), 0);
+          const max = bosses.reduce((s, b) => s + b.maxHp + (b.maxShield || 0), 0);
+          const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+          ui.bossHud.classList.add('active');
+          ui.bossHpBar.style.width = `${pct}%`;
+          ui.bossHpText.textContent = `${Math.ceil(pct)}%`;
+        } else {
+          ui.bossHud.classList.remove('active');
+        }
+      }
+    }
+
+    function update(dt) {
+      state.time += dt;
+      stars.forEach(s => {
+        s.x -= s.speed * dt;
+        if (s.x < -5) { s.x = vp.width + 5; s.y = Math.random() * vp.height; }
+      });
+
+      if (state.bannerTimer > 0) {
+        state.bannerTimer -= dt;
+        if (state.bannerTimer <= 0) ui.banner.classList.remove('show');
+      }
+      if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 28);
+
+      // 電影過場動畫更新
+      if (state.mode === 'CUTSCENE' && state.cutscene) {
+        const cs = state.cutscene;
+        cs.timer += dt;
+        cs.bossPreviewX += (cs.bossTargetX - cs.bossPreviewX) * Math.min(1, dt * 3.5);
+        const idx = Math.floor(cs.timer / 2.6);
+        if (idx < cs.lines.length) {
+          ui.cutsceneText.textContent = cs.lines[idx];
+        } else {
+          finishBossCutscene();
+        }
+        return;
+      }
+
+      if (state.mode !== 'PLAYING') return;
+
+      // 玩家移動
+      let mx = input.mx;
+      let my = input.my;
+      if (input.keys['KeyA'] || input.keys['ArrowLeft']) mx -= 1;
+      if (input.keys['KeyD'] || input.keys['ArrowRight']) mx += 1;
+      if (input.keys['KeyW'] || input.keys['ArrowUp']) my -= 1;
+      if (input.keys['KeyS'] || input.keys['ArrowDown']) my += 1;
+      const len = Math.hypot(mx, my);
+      if (len > 1) { mx /= len; my /= len; }
+
+      const speedMult = player.dashTimer > 0 ? 2.4 : 1.0;
+      player.x = Math.max(42, Math.min(vp.width - 75, player.x + mx * player.speed * speedMult * dt));
+      player.y = Math.max(85, Math.min(vp.height - 65, player.y + my * player.speed * speedMult * dt));
+
+      // 冷卻與自動裝填彈藥
+      if (player.fireCooldown > 0) player.fireCooldown -= dt;
+      if (player.saberActiveTime > 0) player.saberActiveTime -= dt;
+      if (player.punchActiveTime > 0) player.punchActiveTime -= dt;
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.dashTimer > 0) player.dashTimer -= dt;
+
+      if (player.ammo.reloadTimer0 > 0) {
+        player.ammo.reloadTimer0 -= dt;
+        if (player.ammo.reloadTimer0 <= 0) {
+          player.ammo.vulcan = player.ammo.maxVulcan;
+        }
+      }
+      if (player.ammo.reloadTimer1 > 0) {
+        player.ammo.reloadTimer1 -= dt;
+        if (player.ammo.reloadTimer1 <= 0) {
+          player.ammo.beam = player.ammo.maxBeam;
+        }
+      }
+      if (player.ammo.reloadTimer2 > 0) {
+        player.ammo.reloadTimer2 -= dt;
+        if (player.ammo.reloadTimer2 <= 0) {
+          player.ammo.bazooka = player.ammo.maxBazooka;
+        }
+      }
+
+      if (player.dashTimer <= 0) player.boost = Math.min(player.maxBoost, player.boost + 24 * dt);
+      if (player.mechaType === 'rx78' && player.shieldHp < player.maxShieldHp) {
+        player.shieldHp = Math.min(player.maxShieldHp, player.shieldHp + 4 * dt);
+      }
+
+      // 特殊技能 30 秒計時與結束效果
+      if (player.specialActive) {
+        player.specialTimer -= dt;
+        if (player.specialTimer <= 0) {
+          player.specialActive = false;
+          if (player.mechaType === 'exia') {
+            player.overheated = true;
+            player.specialCooldownTimer = 30.0;
+            player.speed = 290;
+            showBanner('⚠️ TRANS-AM 結束・太陽爐過熱！', '進入 30 秒冷卻期，機動性暫時下降', true, 2.8);
+          } else if (player.mechaType === 'rx78') {
+            allies = [];
+            showBanner('🛡️ 吉姆小隊完成支援撤退！', '支援編隊已返回母艦補給', false, 2.2);
+          } else if (player.mechaType === 'nt1') {
+            allies = [];
+            player.chobhamArmor = player.maxChobhamArmor;
+            player.nt1Purged = false;
+            player.speed = 285;
+            updateWeaponDockLabels();
+            selectWeapon(0);
+            showBanner('🎯 狙擊吉姆 II 撤退・灰甲已重新裝著！', '實驗 NT-1 喬巴姆重裝甲完全修復！', false, 2.8);
+          }
+        }
+      } else if (player.overheated) {
+        player.specialCooldownTimer -= dt;
+        if (player.specialCooldownTimer <= 0) {
+          player.overheated = false;
+          player.speed = 430;
+          player.ammo.vulcan = player.ammo.maxVulcan;
+          player.ammo.beam = player.ammo.maxBeam;
+          player.ammo.bazooka = player.ammo.maxBazooka;
+          showBanner('✅ GN 太陽爐冷卻完成！', '艾西亞恢復全機動與滿額武裝！', false, 2.0);
+        }
+      }
+
+      if (input.firing) firePlayerWeapon();
+
+      // 友軍支援機更新 (吉姆 & 狙擊吉姆 II)
+      allies.forEach(al => {
+        const tx = player.x - 45;
+        const ty = Math.max(75, Math.min(vp.height - 65, player.y + al.offsetY));
+        al.x += (tx - al.x) * Math.min(1, dt * 6);
+        al.y += (ty - al.y) * Math.min(1, dt * 6);
+        al.fireTimer -= dt;
+        if (al.fireTimer <= 0 && enemies.length > 0) {
+          if (al.type === 'gm_sniper') {
+            al.fireTimer = 1.15;
+            const target = enemies[0];
+            const ang = Math.atan2(target.y - al.y, target.x - al.x);
+            bullets.push({
+              type: 'sniper_beam',
+              x: al.x + 28,
+              y: al.y,
+              vx: Math.cos(ang) * 1250,
+              vy: Math.sin(ang) * 1250,
+              radius: 7,
+              length: 70,
+              damage: 95 + state.weaponLevel * 18,
+              pierce: 3,
+              hitSet: new Set(),
+              color: '#34d399'
+            });
+          } else {
+            al.fireTimer = 0.55;
+            bullets.push({
+              type: 'vulcan',
+              x: al.x + 20,
+              y: al.y,
+              vx: 780,
+              vy: 0,
+              radius: 4,
+              damage: 14 + state.weaponLevel * 3,
+              pierce: 1,
+              color: '#38bdf8'
+            });
+          }
+        }
+      });
+
+      // 我方子彈更新與碰撞（包含隨機鎖定追蹤火箭與光束線段掃描）
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        const prevX = b.x;
+
+        if (b.type === 'saber_wave') {
+          b.life -= dt;
+          if (b.life <= 0) {
+            bullets.splice(i, 1);
+            continue;
+          }
+        }
+
+        // 火箭筒隨機鎖定敵機並高速轉向追蹤
+        if (b.type === 'bazooka') {
+          if (!b.target || b.target.dead || b.target.x < -30) {
+            const aliveEnemies = enemies.filter(en => !en.dead && en.x > -20);
+            b.target = aliveEnemies.length > 0
+              ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]
+              : null;
+          }
+          if (b.target) {
+            const desiredAng = Math.atan2(b.target.y - b.y, b.target.x - b.x);
+            const curAng = Math.atan2(b.vy, b.vx);
+            let diff = desiredAng - curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const nextAng = curAng + Math.max(-14 * dt, Math.min(14 * dt, diff));
+            const spd = b.speed || 720;
+            b.vx = Math.cos(nextAng) * spd;
+            b.vy = Math.sin(nextAng) * spd;
+          }
+        }
+
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.type === 'gn_dagger') {
+          b.rot = (b.rot || 0) + 18 * dt;
+        }
+
+        // 火箭彈近炸引信（靠近敵機 42px 內立即引爆造成 30 傷害）
+        if (b.type === 'bazooka') {
+          const proximityHit = enemies.find(en => !en.dead && Math.hypot(en.x - b.x, en.y - b.y) <= en.radius + 42);
+          if (proximityHit) {
+            explodeBazooka(b);
+            bullets.splice(i, 1);
+            continue;
+          }
+        }
+
+        if (b.x > vp.width + 180 || b.x < -120 || b.y < -120 || b.y > vp.height + 120) {
+          bullets.splice(i, 1);
+          continue;
+        }
+
+        let consumed = false;
+        const halfLen = b.type === 'beam' ? (b.length || 165) * 0.5 : 0;
+        const minX = Math.min(prevX, b.x) - halfLen;
+        const maxX = Math.max(prevX, b.x) + halfLen;
+
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const en = enemies[j];
+          if (en.dead) continue;
+          if (b.hitSet && b.hitSet.has(en)) continue;
+          const hitR = en.radius + b.radius + 14;
+          const withinY = Math.abs(b.y - en.y) <= hitR;
+          const withinX = en.x + hitR >= minX && en.x - hitR <= maxX;
+          if (withinX && withinY) {
+            if (b.type === 'bazooka') {
+              explodeBazooka(b);
+              consumed = true;
+              break;
+            } else {
+              if (b.hitSet) b.hitSet.add(en);
+              damageEnemy(en, b.damage, b.type === 'saber_wave');
+              spawnParticles(b.x, b.y, b.color, 5, 130);
+              b.pierce = (b.pierce || 1) - 1;
+              if (b.pierce <= 0) { consumed = true; break; }
+            }
+          }
+        }
+        if (consumed) bullets.splice(i, 1);
+      }
+
+      // 敵軍生成
+      if (!state.isBossStage && state.stageKills < state.stageQuota) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnNormalEnemy();
+          state.spawnTimer = Math.max(0.75, 2.0 - state.stage * 0.11);
+        }
+      }
+
+      // 敵軍 AI 與行動更新
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i];
+        if (en.dead) { enemies.splice(i, 1); continue; }
+        if (en.hitFlash > 0) en.hitFlash -= dt;
+        en.phase += dt * 3;
+
+        if (en.kind === 'grunt_green' || en.kind === 'cruiser') {
+          en.x += en.vx * dt;
+          en.y += Math.sin(en.phase) * (en.kind === 'cruiser' ? 18 : 55) * dt;
+          en.y = Math.max(65, Math.min(vp.height - 65, en.y));
+          en.fireTimer -= dt;
+          if (en.fireTimer <= 0 && en.x < vp.width - 20) {
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            if (en.kind === 'cruiser') {
+              en.fireTimer = 1.75;
+              [-0.18, 0, 0.18].forEach(off => {
+                enemyBullets.push({
+                  type: 'beam',
+                  x: en.x - 24,
+                  y: en.y,
+                  vx: Math.cos(ang + off) * 360,
+                  vy: Math.sin(ang + off) * 360,
+                  radius: 6,
+                  damage: 14,
+                  color: '#f43f5e'
+                });
+              });
+            } else if (en.subType === 'bazooka_zaku') {
+              en.fireTimer = 2.0;
+              enemyBullets.push({
+                type: 'rocket',
+                x: en.x - 18,
+                y: en.y - 6,
+                vx: Math.cos(ang) * 300,
+                vy: Math.sin(ang) * 300,
+                radius: 7,
+                damage: 18,
+                color: '#fb923c'
+              });
+            } else {
+              en.fireTimer = 1.45;
+              enemyBullets.push({
+                type: 'bullet',
+                x: en.x - 16,
+                y: en.y,
+                vx: Math.cos(ang) * 340,
+                vy: Math.sin(ang) * 340,
+                radius: 5,
+                damage: 10,
+                color: '#fb7185'
+              });
+            }
+          }
+          if (en.x < -70) {
+            if (en.kind === 'cruiser') {
+              state.cruiserMissed++;
+            }
+            enemies.splice(i, 1);
+            continue;
+          }
+        } else if (en.kind === 'black_elite') {
+          en.x += (en.targetX - en.x) * Math.min(1, dt * 2.5);
+          en.y = Math.max(85, Math.min(vp.height - 85, en.y + Math.sin(en.phase) * 95 * dt));
+          en.fireTimer -= dt;
+          if (en.fireTimer <= 0) {
+            en.fireTimer = 1.95;
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            enemyBullets.push({
+              type: 'rocket',
+              x: en.x - 22,
+              y: en.y - 6,
+              vx: Math.cos(ang) * 360,
+              vy: Math.sin(ang) * 360,
+              radius: 8,
+              damage: 20,
+              color: '#f97316'
+            });
+          }
+        } else if (en.kind === 'red_boss') {
+          en.x += (en.targetX - en.x) * Math.min(1, dt * 2.2);
+          en.y = Math.max(95, Math.min(vp.height - 95, en.y + Math.sin(en.phase * 0.9) * 130 * dt));
+          en.mgTimer -= dt;
+          if (en.mgTimer <= 0) {
+            en.mgTimer = 0.7;
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            enemyBullets.push({
+              type: 'bullet',
+              x: en.x - 26,
+              y: en.y,
+              vx: Math.cos(ang) * 430,
+              vy: Math.sin(ang) * 430,
+              radius: 5,
+              damage: 11,
+              color: '#fda4af'
+            });
+          }
+          en.rocketTimer -= dt;
+          if (en.rocketTimer <= 0) {
+            en.rocketTimer = 2.4;
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            [-0.22, 0.22].forEach(off => {
+              enemyBullets.push({
+                type: 'rocket',
+                x: en.x - 28,
+                y: en.y - 10,
+                vx: Math.cos(ang + off) * 380,
+                vy: Math.sin(ang + off) * 380,
+                radius: 8,
+                damage: 20,
+                color: '#fb923c'
+              });
+            });
+          }
+          en.axeTimer -= dt;
+          if (en.axeTimer <= 0 && !en.axeCharging) {
+            en.axeCharging = true;
+            en.axeChargeTime = 0.75;
+            showBanner('⚠️ 紅色彗星熱能戰斧突擊！', '準備衝刺閃避！', true, 1.1);
+          }
+          if (en.axeCharging) {
+            en.axeChargeTime -= dt;
+            if (en.axeChargeTime <= 0) {
+              en.axeCharging = false;
+              en.axeTimer = 4.6;
+              en.x = Math.max(player.x + 65, vp.width * 0.35);
+              spawnParticles(en.x, en.y, '#f43f5e', 16, 220);
+            }
+          }
+        } else if (en.kind === 'zeong_boss') {
+          en.x += (en.targetX - en.x) * Math.min(1, dt * 2.0);
+          en.y = Math.max(105, Math.min(vp.height - 105, en.y + Math.sin(en.phase * 0.8) * 115 * dt));
+          en.beamTimer -= dt;
+          if (en.beamTimer <= 0) {
+            en.beamTimer = 0.9;
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            [-0.28, -0.14, 0, 0.14, 0.28].forEach(off => {
+              enemyBullets.push({
+                type: 'beam',
+                x: en.x - 32,
+                y: en.y + off * 90,
+                vx: Math.cos(ang + off) * 430,
+                vy: Math.sin(ang + off) * 430,
+                radius: 6,
+                damage: 14,
+                color: '#facc15'
+              });
+            });
+          }
+          en.megaTimer -= dt;
+          if (en.megaTimer <= 0) {
+            en.megaTimer = 3.0;
+            const ang = Math.atan2(player.y - en.y, player.x - en.x);
+            enemyBullets.push({
+              type: 'rocket',
+              x: en.x - 35,
+              y: en.y,
+              vx: Math.cos(ang) * 460,
+              vy: Math.sin(ang) * 460,
+              radius: 12,
+              damage: 26,
+              color: '#f43f5e'
+            });
+          }
+        }
+
+        if (Math.hypot(en.x - player.x, en.y - player.y) < en.radius + player.radius) {
+          damagePlayer(18);
+        }
+      }
+
+      // 敵方子彈更新
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.x += eb.vx * dt;
+        eb.y += eb.vy * dt;
+        if (eb.x < -50 || eb.x > vp.width + 50 || eb.y < -50 || eb.y > vp.height + 50) {
+          enemyBullets.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius - 3) {
+          damagePlayer(eb.damage);
+          enemyBullets.splice(i, 1);
+        }
+      }
+
+      // 補給品更新
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const pk = pickups[i];
+        pk.x += pk.vx * dt;
+        if (pk.x < -40) { pickups.splice(i, 1); continue; }
+        if (Math.hypot(pk.x - player.x, pk.y - player.y) < pk.radius + player.radius + 8) {
+          sfx.playSelect();
+          if (pk.type === 'hp') {
+            player.hp = Math.min(player.maxHp, player.hp + 30);
+            player.shieldHp = Math.min(player.maxShieldHp, player.shieldHp + 35);
+            showBanner('🔧 裝甲緊急修復！', '裝甲與護盾耐久回復', false, 1.5);
+          } else {
+            player.ammo.vulcan = player.ammo.maxVulcan;
+            player.ammo.beam = player.ammo.maxBeam;
+            player.ammo.bazooka = player.ammo.maxBazooka;
+            player.ammo.reloadTimer0 = 0;
+            player.ammo.reloadTimer1 = 0;
+            player.ammo.reloadTimer2 = 0;
+            showBanner('📦 彈藥箱補給完成！', '所有特殊武裝彈藥已補滿', false, 1.5);
+          }
+          pickups.splice(i, 1);
+        }
+      }
+
+      // 粒子與飄浮文字
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.type !== 'shockwave') {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.life -= dt;
+        ft.y += ft.vy * dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      // 關卡推進判定
+      if (!state.isBossStage && state.stageKills >= state.stageQuota && enemies.length === 0) {
+        if (state.stage === 5 && player.mechaType === 'nt1' && !player.nt1Purged) {
+          triggerNT1Purge('通過第 5 關戰術解放');
+        }
+        setupStage(state.stage + 1);
+      } else if (state.isBossStage && state.bossSpawned && enemies.filter(e => e.bossGroup && !e.dead).length === 0) {
+        if (state.stage === 5) {
+          if (player.mechaType === 'nt1' && !player.nt1Purged) {
+            triggerNT1Purge('擊破黑色三連星戰術解放');
+          }
+          setupStage(6);
+        } else if (state.stage === 10) {
+          if (state.cruiserKills > 0 && state.cruiserMissed === 0) {
+            showBanner('🌟 隱藏條件達成！戰艦零漏網全殲！', '偵測到吉翁最終決戰兵器「自護號」反應！', true, 3.0);
+            setupStage(11);
+          } else {
+            endGame(true);
+          }
+        } else if (state.stage === 11) {
+          endGame(true);
+        }
+      }
+
+      updateHUD();
+    }
+
+    /**
+     * ==========================================================================
+     * 9. 精緻機甲與敵軍視覺繪製
+     * ==========================================================================
+     */
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+
+      if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+        ctx.globalAlpha = 0.55;
+      }
+
+      // 推進噴射火焰
+      const flameLen = (input.mx !== 0 || input.my !== 0 || player.dashTimer > 0) ? 28 + Math.random() * 14 : 15 + Math.random() * 6;
+      const flameColor = (player.mechaType === 'exia' && player.specialActive) ? '#f43f5e' : (player.mechaType === 'exia' ? '#22c55e' : '#38bdf8');
+      ctx.fillStyle = flameColor;
+      ctx.beginPath();
+      ctx.moveTo(-18, -9);
+      ctx.lineTo(-18 - flameLen, -5);
+      ctx.lineTo(-18, -1);
+      ctx.moveTo(-18, 9);
+      ctx.lineTo(-18 - flameLen, 5);
+      ctx.lineTo(-18, 1);
+      ctx.fill();
+
+      // 1. 白色惡魔 (RX-78)
+      if (player.mechaType === 'rx78') {
+        // 雙肩光束軍刀柄
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-16, -24, 5, 10);
+        ctx.fillRect(-16, 14, 5, 10);
+        // 雙腳推進裝甲
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.roundRect(-22, 8, 18, 8, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-22, -16, 18, 8, 3); ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-24, 9, 4, 6);
+        ctx.fillRect(-24, -15, 4, 6);
+        // 藍色胸甲與紅色腹甲
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath(); ctx.roundRect(-12, -14, 24, 28, 6); ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-4, -10, 12, 20);
+        // 白色肩甲與右臂光束步槍
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.roundRect(-8, -22, 16, 10, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-8, 12, 16, 10, 4); ctx.fill();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(10, 4, 24, 6);
+        ctx.fillStyle = '#ec4899';
+        ctx.fillRect(22, 1, 8, 3);
+        // 聯邦十字護盾
+        if (player.shieldHp > 0) {
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(10, -23, 14, 24, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(15, -17, 4, 12);
+          ctx.fillRect(13, -13, 8, 4);
+        }
+        // 白色頭部與金色 V 字天線
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(4, 0, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(7, -4, 4, 8);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(13, -8); ctx.moveTo(6, 0); ctx.lineTo(13, 8); ctx.stroke();
+      }
+      // 2. 七劍艾西亞 (GN-001 Exia)
+      else if (player.mechaType === 'exia') {
+        const isTA = player.specialActive;
+        if (isTA) {
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 18;
+        }
+        // 背後 GN 太陽爐光環
+        ctx.fillStyle = isTA ? '#fb7185' : '#4ade80';
+        ctx.beginPath(); ctx.arc(-16, 0, 9, 0, Math.PI * 2); ctx.fill();
+        // 雙腿推進翼
+        ctx.fillStyle = isTA ? '#fda4af' : '#f8fafc';
+        ctx.beginPath(); ctx.moveTo(-8, -12); ctx.lineTo(-24, -18); ctx.lineTo(-20, -8); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-8, 12); ctx.lineTo(-24, 18); ctx.lineTo(-20, 8); ctx.closePath(); ctx.fill();
+        // 藍白機身
+        ctx.fillStyle = isTA ? '#be123c' : '#0284c7';
+        ctx.beginPath(); ctx.roundRect(-11, -13, 23, 26, 6); ctx.fill();
+        ctx.fillStyle = isTA ? '#fecdd3' : '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-6, -20, 14, 9, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-6, 11, 14, 9, 4); ctx.fill();
+        // 手持 GN 實體巨劍
+        ctx.fillStyle = isTA ? '#f43f5e' : '#38bdf8';
+        ctx.beginPath(); ctx.moveTo(12, 11); ctx.lineTo(44, 14); ctx.lineTo(12, 18); ctx.closePath(); ctx.fill();
+        // 頭部與 V 字天線
+        ctx.fillStyle = isTA ? '#fecdd3' : '#ffffff';
+        ctx.beginPath(); ctx.arc(4, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isTA ? '#facc15' : '#22c55e';
+        ctx.fillRect(7, -4, 4, 8);
+        ctx.strokeStyle = isTA ? '#facc15' : '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(13, -9); ctx.moveTo(5, 0); ctx.lineTo(13, 9); ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      // 3. 實驗 NT-1 (喬巴姆灰甲 vs 爆甲高機動素體)
+      else {
+        if (!player.nt1Purged) {
+          // 喬巴姆重裝甲 (Chobham Gray Armor)
+          ctx.fillStyle = '#64748b';
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(-18, -23, 38, 46, 10); ctx.fill(); ctx.stroke();
+          // 複合肩甲與胸口裝甲板
+          ctx.fillStyle = '#475569';
+          ctx.beginPath(); ctx.roundRect(-12, -26, 22, 11, 4); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-12, 15, 22, 11, 4); ctx.fill();
+          ctx.fillRect(-10, -14, 24, 28);
+          // 頭部
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath(); ctx.arc(6, 0, 8, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(9, -4, 4, 8);
+
+          // 裝甲重拳動畫
+          if (player.punchActiveTime > 0) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(42, 0, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else {
+          // 爆甲後藍白紅高機動素體
+          ctx.fillStyle = '#1e3a8a';
+          ctx.beginPath(); ctx.roundRect(-12, -13, 24, 26, 6); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.roundRect(-8, -21, 15, 9, 4); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-8, 12, 15, 9, 4); ctx.fill();
+          // 雙臂 90mm 格林機砲管
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(10, -16, 18, 4);
+          ctx.fillRect(10, 12, 18, 4);
+          // 頭部
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(4, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(7, -4, 4, 8);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(13, -8); ctx.moveTo(6, 0); ctx.lineTo(13, 8); ctx.stroke();
+        }
+      }
+
+      // 光劍揮砍特效
+      if (player.saberActiveTime > 0) {
+        const isHeavy = player.saberStyle === 'gn_heavy_sword';
+        const sColor = isHeavy
+          ? (player.specialActive ? '#f43f5e' : '#38bdf8')
+          : (player.mechaType === 'exia' ? '#22c55e' : '#22d3ee');
+        const arcR = isHeavy ? 124 : 96;
+        ctx.strokeStyle = sColor;
+        ctx.shadowColor = sColor;
+        ctx.shadowBlur = isHeavy ? 26 : 18;
+        ctx.lineWidth = isHeavy ? 16 : 10;
+        ctx.beginPath();
+        ctx.arc(32, 0, arcR, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = isHeavy ? '#fef08a' : '#ffffff';
+        ctx.lineWidth = isHeavy ? 6 : 4;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    function drawEnemiesAndAllies() {
+      // 友軍支援機
+      allies.forEach(al => {
+        ctx.save();
+        ctx.translate(al.x, al.y);
+        ctx.fillStyle = al.type === 'gm_sniper' ? '#10b981' : '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-12, -13, 24, 26, 6); ctx.fill();
+        ctx.fillStyle = al.type === 'gm_sniper' ? '#047857' : '#ef4444';
+        ctx.fillRect(-5, -8, 12, 16);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(4, -4, 6, 8);
+        ctx.restore();
+      });
+
+      // 敵軍機體（恢復為俐落簡約幾何圖形 + 武器 + 頭頂血條）
+      enemies.forEach(en => {
+        ctx.save();
+        ctx.translate(en.x, en.y);
+        if (en.hitFlash > 0) ctx.filter = 'brightness(2.2)';
+
+        if (en.kind === 'grunt_green') {
+          // 綠色量產機（簡約幾何外型）
+          ctx.fillStyle = '#15803d';
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-16, -16, 32, 32, 9);
+          ctx.fill();
+          ctx.stroke();
+
+          // 經典單眼紅光
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(-13, -5, 10, 10);
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(-9, 0, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 透過武器辨識兵種（無多餘點點）
+          if (en.subType === 'bazooka_zaku') {
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(-34, -14, 34, 8, 3);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(-35, -14, 4, 8);
+          } else {
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(-30, 5, 22, 5);
+            ctx.beginPath();
+            ctx.arc(-18, 11, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (en.kind === 'cruiser') {
+          // 姆賽級巡洋艦（簡約幾何艦身）
+          ctx.fillStyle = '#334155';
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-34, -18, 68, 36, 12);
+          ctx.fill();
+          ctx.stroke();
+          // 雙側推進艙
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath(); ctx.roundRect(6, -26, 26, 9, 4); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(6, 17, 26, 9, 4); ctx.fill();
+          // 主砲口
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(-20, 0, 6, 0, Math.PI * 2); ctx.fill();
+
+          // 能量護盾光圈
+          if (en.shield > 0) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, en.radius + 9, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (en.kind === 'black_elite') {
+          // 黑色三連星（紫黑簡約幾何裝甲 + 巨型火箭筒）
+          ctx.fillStyle = '#1e1b4b';
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(-22, -22, 44, 44, 12);
+          ctx.fill();
+          ctx.stroke();
+          // 十字單眼
+          ctx.fillStyle = '#f43f5e';
+          ctx.fillRect(-16, -2, 10, 4);
+          ctx.fillRect(-13, -6, 4, 12);
+          // 巨型火箭筒
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(-42, -16, 44, 10, 4);
+          ctx.fill();
+          ctx.stroke();
+        } else if (en.kind === 'red_boss') {
+          // 紅色彗星指揮官（鮮紅流線幾何 + 天線角 + 熱能戰斧）
+          ctx.fillStyle = '#b91c1c';
+          ctx.strokeStyle = '#fca5a5';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-30, -30, 60, 60, 16);
+          ctx.fill();
+          ctx.stroke();
+          // 指揮官天線角
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(-8, -30);
+          ctx.lineTo(-24, -44);
+          ctx.lineTo(2, -30);
+          ctx.closePath();
+          ctx.fill();
+          // 單眼
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(-16, -4, 5, 0, Math.PI * 2); ctx.fill();
+          // 發光熱能戰斧
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath();
+          ctx.moveTo(-36, 12);
+          ctx.lineTo(-50, 26);
+          ctx.lineTo(-34, 30);
+          ctx.closePath();
+          ctx.fill();
+        } else if (en.kind === 'zeong_boss') {
+          // 自護號（灰綠幾何裝甲 + 雙臂光束砲爪）
+          ctx.fillStyle = '#334155';
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-36, -38, 72, 76, 20);
+          ctx.fill();
+          ctx.stroke();
+          // 雙臂光束砲爪
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath(); ctx.roundRect(-52, -30, 24, 12, 4); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-52, 18, 24, 12, 4); ctx.fill();
+          // 頭部單眼與腹部粒子砲
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(-20, -14, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.arc(-24, 8, 6, 0, Math.PI * 2); ctx.fill();
+          if (en.shield > 0) {
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, en.radius + 10, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // 所有敵軍頭頂即時血條與護盾條
+        ctx.filter = 'none';
+        const barW = Math.max(32, en.radius * 1.8);
+        const barY = -en.radius - 12;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.fillRect(-barW / 2, barY, barW, 5);
+        const hpRatio = Math.max(0, en.hp / en.maxHp);
+        ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : (hpRatio > 0.25 ? '#facc15' : '#ef4444');
+        ctx.fillRect(-barW / 2, barY, barW * hpRatio, 5);
+        if (en.maxShield > 0 && en.shield > 0) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(-barW / 2, barY - 4, barW * Math.max(0, en.shield / en.maxShield), 3);
+        }
+
+        ctx.restore();
+      });
+    }
+
+    function drawCutsceneBossPreview(cs) {
+      ctx.save();
+      ctx.translate(cs.bossPreviewX, vp.height * 0.48);
+      if (cs.bossId === 'tri_stars') {
+        [-70, 0, 70].forEach((oy, idx) => {
+          ctx.fillStyle = '#1e1b4b';
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(idx * 25 - 24, oy - 24, 48, 48, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(idx * 25 - 12, oy - 4, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (cs.bossId === 'red_boss') {
+        ctx.fillStyle = '#b91c1c';
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(-42, -42, 84, 84, 22);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(-12, -42); ctx.lineTo(-36, -62); ctx.lineTo(4, -42); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(-54, -56, 108, 112, 28);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(-28, -18, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      if (state.screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * state.screenShake, (Math.random() - 0.5) * state.screenShake);
+      }
+
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, vp.width, vp.height);
+
+      // 星空
+      stars.forEach(s => {
+        ctx.globalAlpha = s.alpha;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      if (state.mode !== 'MENU') {
+        drawPlayer();
+        drawEnemiesAndAllies();
+
+        if (state.mode === 'CUTSCENE' && state.cutscene) {
+          drawCutsceneBossPreview(state.cutscene);
+        }
+
+        // 我方子彈與超顯眼雷射光束／劍氣波特效
+        bullets.forEach(b => {
+          ctx.save();
+          if (b.type === 'beam' || b.type === 'sniper_beam') {
+            const len = b.length || 165;
+            const beamClr = b.color || '#ff2a85';
+            ctx.shadowColor = beamClr;
+            ctx.shadowBlur = 22;
+
+            // 外層發光光束主體
+            ctx.strokeStyle = beamClr;
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 16;
+            ctx.beginPath();
+            ctx.moveTo(b.x - len * 0.5, b.y);
+            ctx.lineTo(b.x + len * 0.5, b.y);
+            ctx.stroke();
+
+            // 內層純白高能核心光束
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(b.x - len * 0.45, b.y);
+            ctx.lineTo(b.x + len * 0.5, b.y);
+            ctx.stroke();
+
+            // 光束前端高能爆閃環
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(b.x + len * 0.5, b.y, 9, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.type === 'saber_wave') {
+            ctx.strokeStyle = b.color || '#38bdf8';
+            ctx.shadowColor = b.color || '#38bdf8';
+            ctx.shadowBlur = 20;
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.arc(b.x - 20, b.y, b.radius, -Math.PI * 0.42, Math.PI * 0.42);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          } else if (b.type === 'gn_dagger') {
+            // 艾西亞投擲旋轉 GN 實體匕首特效
+            ctx.translate(b.x, b.y);
+            ctx.rotate(b.rot || 0);
+            ctx.shadowColor = b.color || '#38bdf8';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = b.color || '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(16, 0);
+            ctx.lineTo(-4, -5);
+            ctx.lineTo(-14, 0);
+            ctx.lineTo(-4, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(12, 0);
+            ctx.lineTo(-2, -2);
+            ctx.lineTo(-2, 2);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.type === 'bazooka') {
+            // 火箭推進尾焰
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.moveTo(b.x - 10, b.y - 4);
+            ctx.lineTo(b.x - 26 - Math.random() * 8, b.y);
+            ctx.lineTo(b.x - 10, b.y + 4);
+            ctx.closePath();
+            ctx.fill();
+
+            // 火箭彈本體
+            ctx.fillStyle = b.color || '#f97316';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(b.x + 2, b.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+
+        // 敵方子彈
+        enemyBullets.forEach(eb => {
+          ctx.save();
+          ctx.fillStyle = eb.color;
+          if (eb.type === 'rocket') {
+            ctx.beginPath();
+            ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(eb.x + 4, eb.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (eb.type === 'beam') {
+            ctx.shadowColor = eb.color;
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+
+        // 爆炸粒子與衝擊波
+        particles.forEach(p => {
+          ctx.save();
+          const ratio = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = ratio;
+          if (p.type === 'shockwave') {
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 6 * ratio;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.maxRadius * (1 - ratio * 0.75), 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+
+        // 補給包
+        pickups.forEach(pk => {
+          ctx.save();
+          ctx.translate(pk.x, pk.y);
+          ctx.fillStyle = pk.type === 'hp' ? '#10b981' : '#0284c7';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(-14, -14, 28, 28, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pk.type === 'hp' ? 'HP' : 'AM', 0, 1);
+          ctx.restore();
+        });
+
+        // 飄浮文字
+        floatingTexts.forEach(ft => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = ft.color;
+          ctx.font = '900 14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        });
+      }
+
+      ctx.restore();
+    }
+
+    let lastTs = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // 初始化開始畫面存檔數據
+    const saved = loadSave();
+    document.getElementById('start-best-score').textContent = saved.bestScore || 0;
+    document.getElementById('start-best-stage').textContent = `STAGE ${saved.bestStage || 1}`;
+    initStars();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
